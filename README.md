@@ -20,7 +20,7 @@ Create a `docker-compose.yml`:
 ```yaml
 services:
   off-the-shelf:
-    image: ghcr.io/YOUR-GITHUB-NAME/off-the-shelf:latest
+    image: ghcr.io/headyfox/off-the-shelf:latest
     container_name: off-the-shelf
     ports:
       - "8095:8095"

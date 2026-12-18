@@ -28,6 +28,13 @@ const pick = async page => { await ready(page); await page.locator('#pick').clic
 const signIn = async (page, user, password = 'correct') => { await page.locator('#password [name=user]').fill(user); await page.locator('#password [name=password]').fill(password); await page.locator('#password .main-btn').click(); };
 const tab = (page, name) => page.locator('#who label', {hasText: name}).locator('input').check({force: true});
 const text = (page, selector) => page.locator(selector).innerText();
+// Answering "Pick together?" reloads the page. Waits for that, so the old page isn't mistaken for the new one.
+const share = async (page, yes) => {
+  await page.locator('#share').waitFor();                                       // signing in changes the page too, so let that finish first
+  const reloaded = page.waitForEvent('framenavigated', f => f === page.mainFrame());
+  await page.locator(yes ? '#shareYes' : '#shareNo').click();
+  await reloaded; await page.waitForLoadState();
+};
 
 check('set up, two people sign in, and they pick together', {}, async w => {
   const sam = await device(w);
@@ -51,11 +58,11 @@ check('set up, two people sign in, and they pick together', {}, async w => {
   await signIn(alex, 'alex', 'wrong'); await alex.locator('#password .error', {hasText: 'Wrong username'}).waitFor();
   assert.equal(await alex.locator('#password [name=password]').inputValue(), '');
   await signIn(alex, 'alex');
-  await alex.locator('#shareYes').click(); await alex.locator('#share').waitFor({state: 'hidden'}); await ready(alex);
+  await share(alex, true); await alex.locator('#share').waitFor({state: 'hidden'}); await ready(alex);
   assert.equal(await alex.locator('#who').isVisible(), false, 'Sam hasn’t agreed yet');
   assert.equal(await alex.evaluate(() => document.documentElement.scrollWidth), 390);
 
-  await sam.reload(); await sam.locator('#shareYes').click(); await sam.locator('#who').waitFor(); await ready(sam);
+  await sam.reload(); await share(sam, true); await sam.locator('#who').waitFor(); await ready(sam);
   assert.deepEqual((await text(sam, '#who')).split(/\s+/), ['sam', 'alex', 'Together']);
   await tab(sam, 'Together'); await ready(sam);
   assert.match(await text(sam, '#count'), /^207 in Jellyfin, about 900 streaming/);          // neither every 3rd nor every 2nd of 620
@@ -75,13 +82,13 @@ check('set up, two people sign in, and they pick together', {}, async w => {
 
 check('settings: admins see everything, others only their own', {}, async w => {
   await w.setUp(); const alexApi = await w.as('alex');
-  const sam = await device(w); await signIn(sam, 'sam'); await sam.locator('#shareNo').click(); await ready(sam);
+  const sam = await device(w); await signIn(sam, 'sam'); await share(sam, false); await ready(sam);
   await sam.getByRole('link', {name: 'Settings'}).click();
   await sam.locator('#people li').nth(1).waitFor();
   await sam.locator('#nameForm [name=name]').fill('Sammy'); await sam.locator('#nameForm .main-btn').click();
   await sam.locator('#people', {hasText: 'Sammy (you)'}).waitFor();
 
-  const alex = await device(w); await signIn(alex, 'alex'); await alex.locator('#shareNo').click(); await ready(alex);
+  const alex = await device(w); await signIn(alex, 'alex'); await share(alex, false); await ready(alex);
   await alex.goto(w.url + '/settings'); await alex.locator('#you').waitFor();
   assert.equal(await alex.locator('#admin').isVisible(), false);
   await alex.goto(w.url + '/setup#tmdb'); await ready(alex);                    // setup sends others back
@@ -106,7 +113,7 @@ check('Plex: set up, then someone else signs in', {}, async w => {
   await a.locator('#skip').click(); await ready(a);
   Object.assign(w.plex.state, {user: {uuid: 'px-kim', title: 'Kim'}, owned: false});
   const b = await device(w); await b.waitForURL('**/signin'); await b.locator('#plex .main-btn').click();
-  await b.locator('#shareNo').click(); await ready(b);
+  await share(b, false); await ready(b);
   assert.match(await text(b, '#open'), /Open in Plex/);
   await b.goto(w.url + '/settings'); await b.locator('#you').waitFor();
   assert.equal(await b.locator('#nameForm [name=name]').inputValue(), 'Kim');
