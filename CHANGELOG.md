@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.1.0
+## 0.2.0
 
-First release.
+First complete release. (0.1.0 was uploaded without some of its files.)
 
 - Random picks from Jellyfin, Emby, Plex and streaming services
 - Full-screen artwork, with filters written as a sentence

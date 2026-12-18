@@ -1,4 +1,4 @@
-# Pushing a tag such as v0.1.0 publishes ghcr.io/OWNER/REPO:0.1.0, :0.1 and :latest
+# Pushing a tag such as v0.2.0 publishes ghcr.io/OWNER/REPO:0.2.0, :0.2 and :latest
 name: Release
 on:
   push:

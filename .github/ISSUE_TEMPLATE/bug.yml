@@ -7,7 +7,7 @@ body:
       value: Please don't paste passwords, tokens, your TMDB key or your settings.json file.
   - type: input
     id: version
-    attributes: { label: Off the Shelf version, description: "Shown at the bottom of Settings", placeholder: "0.1.0" }
+    attributes: { label: Off the Shelf version, description: "Shown at the bottom of Settings", placeholder: "0.2.0" }
     validations: { required: true }
   - type: dropdown
     id: server
