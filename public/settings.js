@@ -1,4 +1,4 @@
-let app;
+let app, shownPeople;
 const problem = text => $('problem').textContent = text;
 // Saves a change, shows the result, and puts things back if it didn't work.
 async function change(path, body){
@@ -10,7 +10,7 @@ async function change(path, body){
 // A button that asks once more before doing something that can't be undone.
 function confirmButton(text, sure, run){
   const b = Object.assign(document.createElement('button'), {type: 'button', className: 'quiet', textContent: text});
-  b.onclick = () => { if (b.dataset.sure) return run(); b.dataset.sure = 1; b.textContent = sure; };
+  b.onclick = () => { if (b.dataset.sure) { delete b.dataset.sure; b.textContent = text; return run(); } b.dataset.sure = 1; b.textContent = sure; };
   return b;
 }
 
@@ -25,7 +25,9 @@ function show(){
   if (!me.admin) return;
   $('serverName').textContent = app.serverName;
   $('allowNew').checked = app.allowNew;
-  $('people').replaceChildren(...app.people.map(p => {
+  // left alone when nothing changed, so saving something else doesn't undo a half-answered Remove
+  const people = JSON.stringify([app.people, me.id]);
+  if (people !== shownPeople) $('people').replaceChildren(...app.people.map(p => {
     const li = document.createElement('li'), box = document.createElement('div'), name = document.createElement('strong'), info = document.createElement('small');
     name.textContent = p.name + (p.id === me.id ? ' (you)' : '');
     info.textContent = [p.user, p.owner ? 'set this up' : p.admin ? 'administrator' : '', p.stale ? `signed out by ${app.label}` : p.devices === 1 ? '1 device' : `${p.devices} devices`].filter(Boolean).join(', ');
@@ -33,6 +35,7 @@ function show(){
     if (p.id !== me.id && !p.owner) li.append(confirmButton('Remove', `Yes, remove ${p.name}`, () => change('/settings/remove', {id: p.id})));
     return li;
   }));
+  shownPeople = people;
   $('serviceList').textContent = app.hasTmdbKey && app.services.length ? app.services.map(x => x.name).join(', ') + '.' : 'No streaming services yet.';
   $('streamingLink').href = app.hasTmdbKey ? 'setup#services' : 'setup#tmdb';
   const f = $('addressForm').elements;

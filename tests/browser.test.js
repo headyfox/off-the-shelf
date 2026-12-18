@@ -98,8 +98,12 @@ check('settings: admins see everything, others only their own', {}, async w => {
   await sam.locator('#streamingLink').click(); await sam.locator('#tmdb [name=key]').fill('tmdb-key'); await sam.locator('#tmdb .main-btn').click();
   await sam.locator('#services label', {hasText: 'Hulu'}).locator('input').check(); await sam.locator('#services-step .main-btn').click();
   await sam.locator('#serviceList', {hasText: 'Hulu.'}).waitFor();
+  let finishSaving; const held = new Promise(r => finishSaving = r);
+  await sam.route('**/settings/new-people', async r => { await held; await r.continue(); });
   await sam.locator('#allowNew').uncheck();
   await sam.getByRole('button', {name: 'Remove'}).click(); assert.equal(await sam.locator('#people li').count(), 2, 'asks first');
+  const saved = sam.waitForResponse('**/settings/new-people'); finishSaving(); await (await saved).finished(); await sam.waitForTimeout(100);
+  assert.ok(await sam.getByRole('button', {name: 'Yes, remove alex'}).isVisible(), 'still asking after another change is saved');
   await sam.getByRole('button', {name: 'Yes, remove alex'}).click(); await sam.locator('#people li').nth(1).waitFor({state: 'detached'});
   await alex.locator('#pick').click().catch(() => {}); await alex.reload(); await alex.waitForURL('**/signin');
   await signIn(alex, 'alex'); await alex.locator('#password .error', {hasText: 'isn’t taking new people'}).waitFor();

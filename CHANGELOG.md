@@ -3,6 +3,7 @@
 ## 0.2.1
 
 - Show the TMDB logo beside the credit for its data
+- Fix the Remove button in Settings forgetting it had been pressed when another change finished saving
 
 ## 0.2.0
 
