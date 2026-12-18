@@ -1,0 +1,83 @@
+header{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;padding:14px clamp(16px,3vw,36px)}
+header nav{display:flex;align-items:center;gap:14px;margin-left:auto}
+
+/* who's watching */
+#who{display:flex;flex-wrap:wrap;gap:6px;border:0;margin:0;padding:0;min-width:0}
+#who label{position:relative;min-width:0}
+#who input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+#who span{display:block;padding:0 14px;line-height:44px;border-radius:8px;color:var(--soft);font-weight:600;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#who input:checked+span{background:var(--fill);color:var(--ink)}
+#who input:focus-visible+span{outline:3px solid var(--focus);outline-offset:2px}
+
+/* the movie */
+#app{min-height:100vh;display:flex;flex-direction:column}
+.stage{flex:1;width:100%;max-width:940px;margin:0 auto;padding:20px clamp(16px,3vw,36px) 32px;display:flex;flex-direction:column;justify-content:center;gap:28px}
+#result{transition:opacity .2s}
+#result.changing{opacity:.25}
+#title{font-size:clamp(36px,5vw,58px);overflow-wrap:anywhere}
+#facts{margin:12px 0 0;color:var(--soft)}
+#overview{margin:16px 0 0;max-width:46ch;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}
+.actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 26px;margin-top:28px}
+#open{font-weight:600;padding:10px 0}
+
+#count{margin:0;color:var(--soft)}
+#count.error{color:var(--bad)}
+/* how many movies match is only shown with the filters, but always announced to screen readers */
+#count.idle{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#credit{margin:0;padding:0 clamp(16px,3vw,36px) 20px;color:var(--soft);font-size:14px}
+
+#trailer{width:min(1080px,calc(100vw - 24px),calc((100vh - 120px) * 16 / 9));max-width:none;padding:14px 18px 18px;overflow:hidden}
+#trailer::backdrop{background:rgb(0 0 0 / .75)}
+#trailer h2{margin:0;font-size:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.3}
+.trailer-top{display:flex;justify-content:space-between;align-items:center;gap:18px;margin-bottom:8px}
+#player{aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden}
+#player iframe{display:block;width:100%;height:100%;border:0}
+
+
+/* Lights down: the artwork fills the screen and everything else sits on top of it. */
+body{background:#15171c;color:#fff;font-size:19px}
+:focus-visible{outline-color:#fff;outline-offset:4px}
+#art{position:fixed;inset:0;overflow:hidden}
+#art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 20%;animation:arrive .6s}
+#art img.soft{filter:blur(40px) brightness(.7);transform:scale(1.2)}
+@keyframes arrive{from{opacity:0}}
+/* keeps white text readable on any picture */
+#art::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 12%,rgb(10 11 14 / .62) 52%,rgb(10 11 14 / .95) 84%)}
+#app{position:relative}
+header{padding:26px clamp(16px,3vw,40px)}
+#who span,.pill{background:#000;color:#fff;border-radius:6px}
+#who input:checked+span{background:#fff;color:#111}
+.pill{display:block;padding:0 18px;line-height:44px}
+.stage{max-width:none;padding:0 clamp(16px,3vw,40px) 32px;justify-content:flex-end;gap:22px}
+#result.changing{opacity:.4}
+#title{max-width:1100px;font-weight:800;font-size:clamp(48px,9vw,124px);line-height:.95;letter-spacing:-.035em}
+#title.long{font-size:clamp(38px,6vw,82px);line-height:1}
+#facts{margin-top:16px;color:#fff;font-weight:600}
+#overview{max-width:62ch;margin-top:6px;-webkit-line-clamp:3}
+.actions{gap:12px;margin-top:24px}
+.big{display:inline-flex;align-items:center;height:60px;padding:0 28px;border:3px solid #fff;border-radius:6px;background:#fff;color:#111;font-weight:800;font-size:20px;text-decoration:none}
+.big.line{background:rgb(0 0 0 / .35);color:#fff;font-weight:600}
+.big:disabled{cursor:default}
+#open{padding:0 26px}
+#retry{align-self:flex-start}
+#filters{margin:0;font-size:21px;line-height:2.3}
+#filters select{appearance:none;field-sizing:content;height:44px;max-width:100%;padding:0 2px;border:0;border-bottom:3px solid #fff;border-radius:0;background:none;color:#fff;font-weight:700;cursor:pointer}
+#filters select option{background:#fff;color:#111}
+#count{font-size:21px}
+#count.error{color:#ffd3cb;font-weight:600}
+#credit{color:#d5d8de}
+@media(max-width:640px){
+  .big{height:54px;padding:0 20px;font-size:18px}#open{padding:0 20px}
+  #filters{font-size:17px;line-height:2.2}#filters select{height:38px}
+  #who{gap:4px}.stage{gap:14px}
+  #who span{padding:0 10px}.pill{padding:0 12px}
+}
+/* on upright screens the words start near the top, so the picture darkens sooner */
+@media(orientation:portrait){#art::after{background:linear-gradient(rgb(10 11 14 / .15),rgb(10 11 14 / .72) 22%,rgb(10 11 14 / .8) 55%,rgb(10 11 14 / .96) 80%)}}
+@media(prefers-reduced-motion:reduce){#art img{animation:none}}
+
+#share{width:min(520px,calc(100vw - 24px));font-size:19px}
+#share h2{margin-bottom:12px}
+#share p{margin:0 0 20px}
+#share p.error:empty{margin:0}
+.share-buttons{display:flex;flex-wrap:wrap;gap:12px}

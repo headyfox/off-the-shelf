@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up Off the Shelf</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="forms.css">
+</head>
+<body>
+<main class="narrow">
+  <ol class="steps" aria-label="Setup steps">
+    <li><button data-go="server">Library</button></li>
+    <li><button data-go="account">Account</button></li>
+    <li><button data-go="tmdb">Streaming</button></li>
+    <li><button data-go="services">Services</button></li>
+  </ol>
+
+  <form class="step" id="server" hidden>
+    <h1 tabindex="-1">Where are your movies?</h1>
+    <fieldset class="kinds" aria-label="Media server">
+      <label><input type="radio" name="type" value="jellyfin"><span>Jellyfin</span></label>
+      <label><input type="radio" name="type" value="emby"><span>Emby</span></label>
+      <label><input type="radio" name="type" value="plex"><span>Plex</span></label>
+    </fieldset>
+    <div id="addressPart" hidden>
+      <label><span class="kind"></span> address <input name="server" placeholder="192.168.1.20:8096" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+      <p class="hint">This is the address you type into your browser to open <span class="kind"></span>.</p>
+      <details><summary>My devices use a different address</summary>
+        <label>Address for “Open in <span class="kind"></span>” links <input name="link" placeholder="https://movies.example.com" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+        <p class="hint">Only needed if the address above works for this app but not on your phone or computer.</p></details>
+    </div>
+    <p id="plexPart" hidden>Next, you’ll sign in on Plex’s own page, and this app will find your server.</p>
+    <p class="error" role="alert"></p>
+    <button class="main-btn" disabled>Connect</button>
+  </form>
+
+  <form class="step" id="account" hidden>
+    <h1 tabindex="-1">Sign in to <span class="kind"></span></h1>
+    <p id="found"></p>
+    <label>Username <input name="user" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username"></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password"></label>
+    <p class="hint">Your password is used once to sign in and isn’t saved. You’ll be the one who looks after the picker’s settings.</p>
+    <p class="error" role="alert"></p>
+    <button class="main-btn">Sign in</button>
+  </form>
+
+  <form class="step" id="plex" hidden>
+    <h1 tabindex="-1">Sign in to Plex</h1>
+    <p id="plexNow">Plex opens in a new window. Sign in there, then come back here. This app never sees your password.</p>
+    <label id="plexServers" hidden>Server <select name="server"></select></label>
+    <label id="plexAddress" hidden>Plex server address <input name="address" placeholder="192.168.1.20:32400" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+    <p class="error" role="alert"></p>
+    <p id="plexWait" role="status" hidden>Waiting for you to finish on Plex. <a id="plexLink" target="_blank" rel="noopener">Open the Plex page again</a></p>
+    <button class="main-btn" id="plexGo">Sign in with Plex</button>
+  </form>
+
+  <form class="step" id="tmdb" hidden>
+    <h1 tabindex="-1">Add streaming services?</h1>
+    <p><span id="library"></span> To pick from Netflix, Hulu and others too, you need a free key from The Movie Database (TMDB), which knows what each service carries.</p>
+    <ol>
+      <li>Create an account at <a href="https://www.themoviedb.org/signup" target="_blank" rel="noopener">themoviedb.org</a>.</li>
+      <li>Open <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">your API settings</a> and request a key for personal use.</li>
+      <li>Copy the API key and paste it here.</li>
+    </ol>
+    <label>TMDB key <input name="key" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+    <p class="error" role="alert"></p>
+    <div class="row"><button class="main-btn">Save key</button><button class="quiet" type="button" id="skip">Use <span class="kind"></span> only</button></div>
+  </form>
+
+  <form class="step" id="services-step" hidden>
+    <h1 tabindex="-1">What do you subscribe to?</h1>
+    <p>Tick your services. Plans with ads are often listed separately.</p>
+    <label>Country <select id="region"></select></label>
+    <label>Find a service <input id="find" type="search" autocomplete="off"></label>
+    <div id="services"></div>
+    <p class="error" role="alert"></p>
+    <div class="row"><button class="main-btn">Save services</button><button class="quiet" type="button" id="changeKey">TMDB key</button></div>
+  </form>
+
+</main>
+
+<script src="common.js"></script>
+<script src="setup.js"></script>
+</body>
+</html>

@@ -1,0 +1,143 @@
+// Clicks through the real pages. Needs Playwright: npm install && npx playwright install chromium
+const {test, before, after} = require('node:test');
+const assert = require('node:assert/strict');
+const {chromium} = require('playwright');
+const {world} = require('./app.js');
+
+let browser;
+before(async () => { browser = await chromium.launch({executablePath: process.env.CHROME_PATH || undefined}); });
+after(() => browser.close());
+
+const problems = [];
+const check = (name, options, fn) => test(name, async () => {
+  const w = await world(options); problems.length = 0;
+  try { await fn(w); assert.deepEqual(problems, []); } finally { await w.close(); }
+});
+// each call is a separate device
+async function device(w, options = {}){
+  const context = await browser.newContext({locale: 'en-US', reducedMotion: 'reduce', viewport: {width: 1280, height: 800}, ...options}), page = await context.newPage();
+  page.setDefaultTimeout(15000);
+  page.on('pageerror', e => problems.push(e.message));
+  page.on('console', m => { if (/Content Security Policy/.test(m.text())) problems.push(m.text()); });
+  await context.route('https://app.plex.tv/**', r => r.fulfill({body: 'Plex'}));
+  await page.goto(w.url);
+  return page;
+}
+const ready = page => page.locator('#result:not(.changing) #pick:enabled').waitFor();
+const pick = async page => { await ready(page); await page.locator('#pick').click(); await ready(page); };
+const signIn = async (page, user, password = 'correct') => { await page.locator('#password [name=user]').fill(user); await page.locator('#password [name=password]').fill(password); await page.locator('#password .main-btn').click(); };
+const tab = (page, name) => page.locator('#who label', {hasText: name}).locator('input').check({force: true});
+const text = (page, selector) => page.locator(selector).innerText();
+
+check('set up, two people sign in, and they pick together', {}, async w => {
+  const sam = await device(w);
+  await sam.waitForURL('**/setup');
+  await sam.locator('[value=jellyfin]').check({force: true});
+  await sam.locator('#server [name=server]').fill(w.at.jellyfin); await sam.locator('#server .main-btn').click();
+  await sam.locator('#account [name=user]').fill('sam'); await sam.locator('#account [name=password]').fill('wrong'); await sam.locator('#account .main-btn').click();
+  await sam.locator('#account .error', {hasText: 'Wrong username'}).waitFor();
+  await sam.locator('#account [name=password]').fill('correct'); await sam.locator('#account .main-btn').click();
+  await sam.locator('#tmdb').waitFor();
+  assert.match(await text(sam, '#library'), /connected, with 620 movies/);
+  await sam.locator('#tmdb [name=key]').fill('tmdb-key'); await sam.locator('#tmdb .main-btn').click();
+  await sam.locator('#services label', {hasText: 'Netflix'}).locator('input').check(); await sam.locator('#services-step .main-btn').click();
+  await ready(sam);
+  assert.equal(await text(sam, '#pick'), 'Pick something else');
+  assert.equal(await sam.locator('#who').isVisible(), false);
+  assert.equal(await sam.locator('#share').isVisible(), false, 'nobody to pick with yet');
+
+  const alex = await device(w, {viewport: {width: 390, height: 780}});
+  await alex.waitForURL('**/signin');
+  await signIn(alex, 'alex', 'wrong'); await alex.locator('#password .error', {hasText: 'Wrong username'}).waitFor();
+  assert.equal(await alex.locator('#password [name=password]').inputValue(), '');
+  await signIn(alex, 'alex');
+  await alex.locator('#shareYes').click(); await alex.locator('#share').waitFor({state: 'hidden'}); await ready(alex);
+  assert.equal(await alex.locator('#who').isVisible(), false, 'Sam hasn’t agreed yet');
+  assert.equal(await alex.evaluate(() => document.documentElement.scrollWidth), 390);
+
+  await sam.reload(); await sam.locator('#shareYes').click(); await sam.locator('#who').waitFor(); await ready(sam);
+  assert.deepEqual((await text(sam, '#who')).split(/\s+/), ['sam', 'alex', 'Together']);
+  await tab(sam, 'Together'); await ready(sam);
+  assert.match(await text(sam, '#count'), /^207 in Jellyfin, about 900 streaming/);          // neither every 3rd nor every 2nd of 620
+  assert.equal(await sam.locator('#seenChoice').evaluate(x => x.selectedOptions[0].text), 'neither of us has seen');
+  await sam.locator('#source').selectOption('library'); await ready(sam);
+  for (let i = 0; i < 5; i++) { await pick(sam); assert.doesNotMatch(await text(sam, '#facts'), /watched/); }
+  assert.ok(await sam.locator('#art img').last().evaluate(x => x.naturalWidth) > 0, 'artwork loads');
+  await sam.locator('#source').selectOption('streaming'); await ready(sam);
+  for (let i = 0; i < 5; i++) {
+    await pick(sam);
+    assert.match(await text(sam, '#facts'), /on Netflix$/);
+    assert.equal(/movie\/(\d+)/.exec(await sam.locator('#open').getAttribute('href'))[1] % 2, 1, 'never a rental');
+  }
+  await sam.locator('#decade').selectOption('1920'); await sam.locator('#source').selectOption('library');
+  await sam.locator('#count.error', {hasText: 'Loosen a filter'}).waitFor();
+});
+
+check('settings: admins see everything, others only their own', {}, async w => {
+  await w.setUp(); const alexApi = await w.as('alex');
+  const sam = await device(w); await signIn(sam, 'sam'); await sam.locator('#shareNo').click(); await ready(sam);
+  await sam.getByRole('link', {name: 'Settings'}).click();
+  await sam.locator('#people li').nth(1).waitFor();
+  await sam.locator('#nameForm [name=name]').fill('Sammy'); await sam.locator('#nameForm .main-btn').click();
+  await sam.locator('#people', {hasText: 'Sammy (you)'}).waitFor();
+
+  const alex = await device(w); await signIn(alex, 'alex'); await alex.locator('#shareNo').click(); await ready(alex);
+  await alex.goto(w.url + '/settings'); await alex.locator('#you').waitFor();
+  assert.equal(await alex.locator('#admin').isVisible(), false);
+  await alex.goto(w.url + '/setup#tmdb'); await ready(alex);                    // setup sends others back
+
+  await sam.locator('#streamingLink').click(); await sam.locator('#tmdb [name=key]').fill('tmdb-key'); await sam.locator('#tmdb .main-btn').click();
+  await sam.locator('#services label', {hasText: 'Hulu'}).locator('input').check(); await sam.locator('#services-step .main-btn').click();
+  await sam.locator('#serviceList', {hasText: 'Hulu.'}).waitFor();
+  await sam.locator('#allowNew').uncheck();
+  await sam.getByRole('button', {name: 'Remove'}).click(); assert.equal(await sam.locator('#people li').count(), 2, 'asks first');
+  await sam.getByRole('button', {name: 'Yes, remove alex'}).click(); await sam.locator('#people li').nth(1).waitFor({state: 'detached'});
+  await alex.locator('#pick').click().catch(() => {}); await alex.reload(); await alex.waitForURL('**/signin');
+  await signIn(alex, 'alex'); await alex.locator('#password .error', {hasText: 'isn’t taking new people'}).waitFor();
+  assert.equal((await alexApi('/status')).signedIn, false);
+
+  await sam.getByRole('button', {name: 'Sign out', exact: true}).click(); await sam.waitForURL('**/signin?settings');
+  await signIn(sam, 'sam'); await sam.waitForURL('**/settings');
+});
+
+check('Plex: set up, then someone else signs in', {}, async w => {
+  const a = await device(w); await a.waitForURL('**/setup');
+  await a.locator('[value=plex]').check({force: true}); await a.locator('#server .main-btn').click(); await a.locator('#plexGo').click();
+  await a.locator('#skip').click(); await ready(a);
+  Object.assign(w.plex.state, {user: {uuid: 'px-kim', title: 'Kim'}, owned: false});
+  const b = await device(w); await b.waitForURL('**/signin'); await b.locator('#plex .main-btn').click();
+  await b.locator('#shareNo').click(); await ready(b);
+  assert.match(await text(b, '#open'), /Open in Plex/);
+  await b.goto(w.url + '/settings'); await b.locator('#you').waitFor();
+  assert.equal(await b.locator('#nameForm [name=name]').inputValue(), 'Kim');
+});
+
+check('from outside without https, there is no password box to type in', {}, async w => {
+  await w.setUp();
+  const page = await device(w, {extraHTTPHeaders: {'X-Forwarded-For': '203.0.113.9'}});
+  await page.locator('#notice .error', {hasText: 'needs a secure (https) address'}).waitFor();
+  assert.equal(await page.locator('[name=password]').isVisible(), false);
+});
+
+check('trailer: opens in a window, stops when closed, and hides when there isn’t one', {count: 40}, async w => {
+  await w.setUp();                                                              // no TMDB key, so only the library's own links
+  const page = await device(w), asked = [];
+  await page.context().route('https://www.youtube-nocookie.com/**', r => { asked.push([r.request().url(), r.request().headers().referer]); return r.fulfill({contentType: 'text/html', body: 'player'}); });
+  await signIn(page, 'sam');
+  const button = page.locator('#trailerButton'), closed = async () => { await page.locator('#trailer').waitFor({state: 'hidden'}); await page.locator('#player iframe').waitFor({state: 'detached'}); };
+  let shown = 0, hidden = 0;
+  for (let i = 0; i < 39; i++) {
+    await pick(page); await page.waitForLoadState('networkidle');
+    const n = await page.evaluate(() => movies.findIndex(m => m.Name === document.getElementById('title').textContent));
+    if (n % 4 || n % 5 === 0) { assert.equal(await button.isVisible(), false, `movie ${n}`); hidden++; continue; }
+    await button.waitFor();
+    if (shown++) continue;
+    await button.click(); await page.frameLocator('#player iframe').getByText('player').waitFor();
+    assert.match(asked[0][0], /\/embed\/lib\d{8}\?autoplay=1/);
+    assert.equal(asked[0][1], w.url + '/', 'YouTube is told which site is asking, or it refuses to play');
+    await page.locator('#trailerClose').click(); await closed();
+    await button.click(); await page.keyboard.press('Escape'); await closed();
+    await button.click(); await page.mouse.click(5, 400); await closed();
+  }
+  assert.ok(shown > 3 && hidden > 3);
+});

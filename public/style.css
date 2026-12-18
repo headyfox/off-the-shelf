@@ -1,0 +1,32 @@
+/* Dark on every page, to match the artwork. */
+:root{color-scheme:dark;--bg:#15171c;--ink:#f4f5f7;--soft:#b0b6c0;--fill:#2a2e36;--line:#7d8490;--accent:#fff;--focus:#fff;--bad:#ffb4a8}
+
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:18px/1.5 "Avenir Next",Avenir,Figtree,"Segoe UI Variable","Segoe UI",system-ui,sans-serif;overflow-x:hidden}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:inherit;text-underline-offset:4px}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+h1,h2{margin:0;font-weight:700;line-height:1.06;letter-spacing:-.025em;text-wrap:balance}
+.main-btn{display:inline-block;background:var(--ink);color:var(--bg);border:0;border-radius:8px;padding:14px 30px;font-weight:700;font-size:19px;text-decoration:none}
+.main-btn:disabled{opacity:.5;cursor:default}
+.quiet{background:none;border:0;padding:8px 0;min-height:44px;color:var(--soft);text-decoration:underline;text-underline-offset:4px}
+.quiet:hover{color:var(--ink)}
+.error{color:var(--bad);margin:0}
+input:not([type=checkbox],[type=radio]),select{background:var(--fill);border:1px solid transparent;border-radius:8px;padding:10px 12px}
+input:not([type=checkbox],[type=radio]){border-color:var(--line)}
+select option{background:var(--bg);color:var(--ink)}
+.check{display:flex;gap:10px;align-items:center;min-height:44px}
+.check input{width:20px;height:20px;accent-color:var(--accent);margin:0}
+
+dialog{width:min(400px,calc(100vw - 32px));border:0;border-radius:12px;padding:30px;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:var(--bg)}
+dialog h2{font-size:32px;margin-bottom:20px}
+dialog label{display:block;margin-bottom:18px}
+dialog input{display:block;width:100%;margin-top:5px}
+dialog .error:not(:empty){margin:0 0 18px}
+
+
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}

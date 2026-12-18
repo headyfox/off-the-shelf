@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in to Off the Shelf</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="forms.css">
+</head>
+<body>
+<main class="narrow">
+  <form class="step" id="password" hidden>
+    <h1>Off the Shelf</h1>
+    <p>Sign in with your <span class="kind"></span> account.</p>
+    <label>Username <input name="user" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" required></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password"></label>
+    <p class="error" role="alert"></p>
+    <button class="main-btn">Sign in</button>
+  </form>
+  <form class="step" id="plex" hidden>
+    <h1>Off the Shelf</h1>
+    <p>Sign in on Plex’s own page. It opens in a new window, and this app never sees your password.</p>
+    <p class="error" role="alert"></p>
+    <p id="plexWait" role="status" hidden>Waiting for you to finish on Plex. <a id="plexLink" target="_blank" rel="noopener">Open the Plex page again</a></p>
+    <button class="main-btn">Sign in with Plex</button>
+  </form>
+  <div class="step" id="notice" hidden>
+    <h1>Off the Shelf</h1>
+    <p class="error" role="alert"></p>
+    <button class="main-btn" id="retry" type="button">Try again</button>
+  </div>
+</main>
+<script src="common.js"></script>
+<script src="signin.js"></script>
+</body>
+</html>

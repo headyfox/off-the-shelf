@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Off the Shelf settings</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="forms.css">
+</head>
+<body>
+<main class="narrow step">
+  <div class="top"><h1>Settings</h1><a href="./">Back to the picker</a></div>
+  <p class="error" id="problem" role="alert"></p>
+  <div id="all" hidden>
+    <section class="card" id="you">
+      <h2>You</h2>
+      <form id="nameForm"><label>Name in the picker <input name="name" maxlength="30" autocomplete="off"></label>
+        <p class="error" role="alert"></p>
+        <div class="actions-row"><button class="main-btn">Save name</button><button class="quiet" type="button" id="signOut">Sign out</button></div></form>
+      <label class="check"><input type="checkbox" id="share"> Pick together with others here</label>
+      <p class="hint">People who both turn this on can see which movies the other has watched.</p>
+    </section>
+    <div id="admin" hidden>
+      <section class="card">
+        <h2>People</h2>
+        <p>Anyone with a <span class="kind"></span> account on <span id="serverName"></span> gets a profile when they first sign in.</p>
+        <label class="check"><input type="checkbox" id="allowNew"> Let new people sign in</label>
+        <ul id="people"></ul>
+        <p class="hint">To keep someone out for good, remove their access in <span class="kind"></span>, or stop new people signing in.</p>
+        <button class="quiet" type="button" id="signOutAll">Sign out every device</button>
+      </section>
+      <section class="card">
+        <h2>Streaming</h2>
+        <p><span id="serviceList"></span> <a id="streamingLink">Change</a></p>
+      </section>
+      <section class="card">
+        <h2>Media server</h2>
+        <form id="addressForm"><label><span class="kind"></span> address <input name="server" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+          <label id="linkPart">Address for “Open in <span class="kind"></span>” <input name="link" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+          <p class="error" role="alert"></p>
+          <button class="main-btn">Save address</button></form>
+      </section>
+    </div>
+    <p class="hint" id="version"></p>
+  </div>
+</main>
+<script src="common.js"></script>
+<script src="settings.js"></script>
+</body>
+</html>
