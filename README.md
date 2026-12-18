@@ -119,6 +119,11 @@ Streaming availability comes from [JustWatch](https://www.justwatch.com), and mo
 
 This project isn't affiliated with Jellyfin, Emby, Plex, Home Assistant, TMDB, JustWatch, YouTube or any streaming service.
 
-It was built with the help of Claude, an AI assistant. The movies and artwork in the pictures are made up.
+The movies and artwork in the pictures are made up.
+
+## Contributors
+
+- [headyfox](https://github.com/headyfox): idea, design decisions and testing
+- [Claude](https://claude.ai), an AI assistant made by Anthropic: code, tests and documentation
 
 [MIT license](LICENSE) · [Contributing](CONTRIBUTING.md) · [Reporting a security problem](SECURITY.md)
