@@ -28,6 +28,7 @@ Please keep the app free of runtime dependencies and build steps. Never send a t
 ## Releasing
 
 1. Change the version in `package.json` and add it to `CHANGELOG.md`.
-2. Commit, then push a matching tag: `git tag v0.2.0 && git push --tags`.
+2. Open a pull request and merge it once the tests pass. `main` doesn't accept direct changes.
+3. On GitHub, create a release from `main` with a new tag that matches the version, such as `v0.2.1`.
 
 GitHub tests it and publishes the image.
