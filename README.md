@@ -123,7 +123,6 @@ The movies and artwork in the pictures are made up.
 
 ## Contributors
 
-- [headyfox](https://github.com/headyfox): idea, design decisions and testing
-- [Claude](https://claude.ai), an AI assistant made by Anthropic: code, tests and documentation
+Co-Authored-By: Claude <noreply@anthropic.com>
 
 [MIT license](LICENSE) · [Contributing](CONTRIBUTING.md) · [Reporting a security problem](SECURITY.md)
