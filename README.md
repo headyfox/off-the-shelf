@@ -1,2 +1,124 @@
-# off-the-shelf
-Docker container that picks a random movie from your media server your the streaming services that you have subscriptions for.
+# Off the Shelf
+
+Can't decide what to watch? Off the Shelf picks a random movie from your Jellyfin, Emby or Plex library, and from the streaming services you pay for.
+
+![A movie picked at random, with its artwork filling the screen](docs/picker.png)
+
+- **Fair picks.** Every matching movie has the same chance, and nothing repeats until they've all come up.
+- **Say what you want in a sentence:** genre, length, decade, and whether you've seen it.
+- **Sign in with the account you already have.** Your profile and watch history come with it.
+- **Pick together.** Find something nobody has seen yet.
+- **Streaming services** such as Netflix and Hulu, by country. This part is optional.
+- **Trailers** open in a window inside the picker, when there's one on YouTube.
+
+> **Early release.** The automated tests use stand-in servers. If you try it with a real Jellyfin, Emby or Plex server, please open an issue and say how it went.
+
+## Install
+
+Create a `docker-compose.yml`:
+
+```yaml
+services:
+  off-the-shelf:
+    image: ghcr.io/YOUR-GITHUB-NAME/off-the-shelf:latest
+    container_name: off-the-shelf
+    ports:
+      - "8095:8095"
+    volumes:
+      - settings:/data
+    restart: unless-stopped
+
+volumes:
+  settings:
+```
+
+Run `docker compose up -d`, then open `http://YOUR-DOCKER-COMPUTER:8095` from your home network. Setup opens by itself the first time.
+
+In setup, use your media server's network address, such as `192.168.1.20:8096`. Inside a container, `localhost` means the container itself.
+
+To build it yourself instead, clone this repository and run `docker compose up -d --build`.
+
+![Setup asks where your movies are](docs/setup.png)
+
+## Who can use it
+
+- **Anyone with an account on your media server can sign in,** and gets a profile the first time. To stop new people joining, turn off **Let new people sign in** in Settings.
+- **Administrators on the media server can change settings,** and so can whoever did the setup.
+- **Watch history is private** until people choose to share it. The picker asks each person once, and they can change their mind in Settings.
+- **Removing or disabling someone on the media server** ends their access here within about five minutes.
+
+## Putting it on the internet
+
+**Finish setup first.** Until then, the app only accepts setup from a home network, but some proxies hide where a visitor is coming from, so don't rely on that.
+
+Then put it behind a reverse proxy that provides https. The app refuses sign-ins from outside your home without it.
+
+**Caddy** needs two lines, and gets the certificate by itself:
+
+```
+movies.example.com {
+    reverse_proxy 192.168.1.20:8095
+}
+```
+
+**Nginx Proxy Manager:** add a proxy host for port 8095, request a certificate, and turn on Force SSL.
+
+**Your own nginx:** the app needs these headers to know where visitors are coming from:
+
+```
+proxy_set_header Host $host;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Proto $scheme;
+```
+
+Only make the proxy reachable from the internet, not port 8095 itself.
+
+What the app does to protect itself:
+
+- Nothing about your library, people or server is shown before signing in.
+- Wrong passwords are limited for each account and each address.
+- Passwords are passed to your media server and never saved.
+- Settings > **Sign out every device** ends every session at once.
+
+This hasn't had an independent security review. If you only want it for your own household, a VPN such as Tailscale is safer than putting it on the internet.
+
+## If something goes wrong
+
+| Problem | Try this |
+| --- | --- |
+| Your media server's address changed and nobody can sign in | `docker exec off-the-shelf node server.js set-address http://NEW-ADDRESS:8096` |
+| You want to sign everyone out from the command line | `docker exec off-the-shelf node server.js sign-out-all` |
+| It asks for https at home | You're using an address that looks public. Use the local one, or set `ALLOW_HTTP: "true"` under `environment` |
+| You want to start over or switch servers | `docker compose down -v`, then start it again |
+
+After either command, run `docker restart off-the-shelf`.
+
+Environment variables: `ALLOW_HTTP` (lets people sign in from outside without https, which exposes their passwords) and `PORT` (default `8095`, inside the container).
+
+## Home Assistant
+
+Go to Settings > Dashboards > Add dashboard > Webpage, and enter the picker's address. Someone has to sign in once on each screen. If you open Home Assistant over https, the picker needs an https address too.
+
+Sign in to Plex from a normal browser, because the Home Assistant app may block the sign-in window.
+
+## Privacy
+
+- Sign-in tokens and your TMDB key stay in the `/data` volume and are never sent to the browser. They aren't encrypted there, so treat that volume as private.
+- There is no tracking. The app talks only to your media server and, if you use them, plex.tv, TMDB and YouTube. It asks YouTube whether a trailer can be played, and your browser loads the player only when you press Trailer. Streaming logos and artwork load from TMDB's image server.
+- To disconnect it, remove "Movie picker" from Devices in Jellyfin or Emby, or from Authorized Devices in Plex.
+
+## Limits
+
+- Streaming services don't share your watch history, so the picker can't know what you watched there.
+- Streaming titles with fewer than 50 ratings on TMDB are left out.
+- Streaming picks link to the movie's TMDB page, not straight into the streaming app.
+
+## Credits
+
+Streaming availability comes from [JustWatch](https://www.justwatch.com), and movie details from [TMDB](https://www.themoviedb.org). This product uses the TMDB API but is not endorsed or certified by TMDB. TMDB keys are free for non-commercial use, and each installation needs its own.
+
+This project isn't affiliated with Jellyfin, Emby, Plex, Home Assistant, TMDB, JustWatch, YouTube or any streaming service.
+
+It was built with the help of Claude, an AI assistant. The movies and artwork in the pictures are made up.
+
+[MIT license](LICENSE) · [Contributing](CONTRIBUTING.md) · [Reporting a security problem](SECURITY.md)

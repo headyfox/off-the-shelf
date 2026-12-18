@@ -1,0 +1,13 @@
+# Builds from this folder. To use the ready-made image instead, see the README.
+services:
+  off-the-shelf:
+    build: .
+    container_name: off-the-shelf
+    ports:
+      - "8095:8095"   # change the first number if 8095 is already taken
+    volumes:
+      - settings:/data
+    restart: unless-stopped
+
+volumes:
+  settings:
