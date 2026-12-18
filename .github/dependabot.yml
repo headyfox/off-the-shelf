@@ -6,6 +6,10 @@ updates:
   - package-ecosystem: docker
     directory: /
     schedule: { interval: monthly }
+    ignore:
+      # Node 25 is no longer supported. Before 27, only even-numbered versions get long-term support.
+      - dependency-name: node
+        versions: [">= 25, < 26"]
   - package-ecosystem: npm
     directory: /
     schedule: { interval: monthly }

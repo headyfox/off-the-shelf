@@ -28,6 +28,6 @@ Please keep the app free of runtime dependencies and build steps. Never send a t
 ## Releasing
 
 1. Change the version in `package.json` and add it to `CHANGELOG.md`.
-2. Commit, then push a matching tag: `git tag v0.1.0 && git push --tags`.
+2. Commit, then push a matching tag: `git tag v0.2.0 && git push --tags`.
 
 GitHub tests it and publishes the image.
