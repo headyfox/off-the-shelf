@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Show the TMDB logo beside the credit for its data
+
 ## 0.2.0
 
 First complete release. (0.1.0 was uploaded without some of its files.)

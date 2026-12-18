@@ -629,8 +629,8 @@ const POST = {
 };
 
 const PAGES = {'/': 'index.html', '/signin': 'signin.html', '/setup': 'setup.html', '/settings': 'settings.html'};
-for (const f of ['style.css', 'picker.css', 'forms.css', 'common.js', 'index.js', 'signin.js', 'setup.js', 'settings.js']) PAGES['/' + f] = f;
-const TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8'};
+for (const f of ['style.css', 'picker.css', 'forms.css', 'common.js', 'index.js', 'signin.js', 'setup.js', 'settings.js', 'tmdb.svg']) PAGES['/' + f] = f;
+const TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml'};
 const PAGE_HEADERS = {
   'Cache-Control': 'no-cache', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
   // framing is allowed on purpose, so the picker can sit in a Home Assistant dashboard

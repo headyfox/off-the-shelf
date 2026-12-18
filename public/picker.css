@@ -65,7 +65,10 @@ header{padding:26px clamp(16px,3vw,40px)}
 #filters select option{background:#fff;color:#111}
 #count{font-size:21px}
 #count.error{color:#ffd3cb;font-weight:600}
-#credit{color:#d5d8de}
+#credit{color:#d5d8de;display:flex;align-items:center;gap:14px}
+#credit[hidden]{display:none}
+#credit a:has(img){flex:none}
+#credit img{display:block}
 @media(max-width:640px){
   .big{height:54px;padding:0 20px;font-size:18px}#open{padding:0 20px}
   #filters{font-size:17px;line-height:2.2}#filters select{height:38px}

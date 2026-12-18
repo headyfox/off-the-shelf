@@ -50,6 +50,8 @@ check('set up, two people sign in, and they pick together', {}, async w => {
   await sam.locator('#services label', {hasText: 'Netflix'}).locator('input').check(); await sam.locator('#services-step .main-btn').click();
   await ready(sam);
   assert.equal(await text(sam, '#pick'), 'Pick something else');
+  assert.ok(await sam.locator('#credit img').evaluate(i => i.decode().then(() => i.naturalWidth > 0)), 'TMDB requires its logo');
+  assert.match(await text(sam, '#credit'), /not endorsed or certified by TMDB/);
   assert.equal(await sam.locator('#who').isVisible(), false);
   assert.equal(await sam.locator('#share').isVisible(), false, 'nobody to pick with yet');
 
