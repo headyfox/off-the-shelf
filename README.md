@@ -1,5 +1,3 @@
-<img src="docs/logo.svg" alt="" width="96" height="96">
-
 # Off the Shelf
 
 Can't decide what to watch? Off the Shelf picks a random movie from your Jellyfin, Emby or Plex library, and from the streaming services you pay for.
