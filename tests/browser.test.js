@@ -57,6 +57,8 @@ check('set up, two people sign in, and they pick together', {}, async w => {
 
   const alex = await device(w, {viewport: {width: 390, height: 780}});
   await alex.waitForURL('**/signin');
+  assert.ok(await alex.locator('.logo').evaluate(i => i.decode().then(() => i.naturalWidth > 0)), 'the logo loads');
+  for (const rel of ['icon', 'apple-touch-icon']) assert.equal((await alex.request.get(await alex.locator(`link[rel=${rel}]`).evaluate(l => l.href))).status(), 200, rel);
   await signIn(alex, 'alex', 'wrong'); await alex.locator('#password .error', {hasText: 'Wrong username'}).waitFor();
   assert.equal(await alex.locator('#password [name=password]').inputValue(), '');
   await signIn(alex, 'alex');

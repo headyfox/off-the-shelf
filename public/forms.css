@@ -1,4 +1,5 @@
 .narrow{width:100%;max-width:600px;margin:0 auto;padding:7vh 20px 60px}
+.logo{display:block;margin:0 0 26px}
 .steps{display:flex;gap:6px;margin:0 0 36px;padding:0;list-style:none;counter-reset:step}
 .steps li{flex:1;counter-increment:step}
 .steps button{width:100%;min-height:44px;padding:8px 0 0;border:0;border-top:4px solid var(--fill);background:none;color:var(--soft);font-size:16px;text-align:left}
