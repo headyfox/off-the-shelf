@@ -180,7 +180,7 @@ check('quick filter changes end on the last one, and a lost connection says so a
   assert.equal(await page.locator('#count.error').count(), 0);
 });
 
-check('choosing where to look, for this round only', {}, async w => {
+check('choosing where to look, and remembering it', {}, async w => {
   await w.setUp(); await w.call('/settings/tmdb', {key: 'tmdb-key'}); await w.call('/settings/services', {region: 'US', services: [{id: 8, name: 'Netflix'}, {id: 15, name: 'Hulu'}, {id: 337, name: 'Disney Plus'}]});
   const page = await device(w); await signIn(page, 'sam'); await ready(page);
   const says = () => text(page, '#places'), menu = page.locator('#placesMenu');
@@ -202,7 +202,14 @@ check('choosing where to look, for this round only', {}, async w => {
   await look(page, 'Jellyfin'); assert.equal(await says(), 'Jellyfin only');
   await page.locator('#genre').selectOption('Comedy'); await ready(page); assert.match(await text(page, '#facts'), /on Jellyfin/, 'stays while other filters change');
   await page.reload(); await ready(page);
-  assert.equal(await says(), 'Jellyfin or streaming'); assert.equal(await page.locator('#genre').inputValue(), 'Comedy', 'the other filters are remembered');
+  assert.equal(await says(), 'Jellyfin only'); assert.equal(await page.locator('#genre').inputValue(), 'Comedy');
+  await look(page, 'Netflix', 'Hulu');
+  await page.getByRole('link', {name: 'Settings'}).click(); await page.locator('#you').waitFor(); await page.goto(w.url); await ready(page);
+  assert.equal(await says(), 'Netflix or Hulu', 'still there after a visit to Settings'); assert.match(await text(page, '#facts'), /on Netflix/);
+  await w.call('/settings/services', {region: 'US', services: [{id: 15, name: 'Hulu'}, {id: 337, name: 'Disney Plus'}]}); await page.reload(); await ready(page);
+  assert.equal(await says(), 'Hulu', 'a service that was removed is dropped');
+  await w.call('/settings/services', {region: 'US', services: [{id: 337, name: 'Disney Plus'}]}); await page.reload(); await ready(page);
+  assert.equal(await says(), 'Jellyfin or streaming', 'and with none left it’s everything');
   await w.call('/settings/no-streaming', {}); await page.reload(); await ready(page);
   assert.equal(await page.locator('#places').isVisible(), false);
 });

@@ -63,7 +63,6 @@ async function loadPerson(){
   $('lead').textContent = group ? 'Show us' : 'Show me';
   seenOptions[0].textContent = group ? (two ? 'neither of us has seen' : 'none of us has seen') : 'I haven’t seen';
   seenOptions[1].textContent = group ? 'we may have seen' : 'I may have seen';
-  namePlaces();
   setupFilters(choices);
 }
 
@@ -77,6 +76,9 @@ function setupFilters({genres, decades}){
     if (f === 'unwatched') { $(f).checked = !!saved[f]; $('seenChoice').value = saved[f] ? '1' : ''; }
     else { $(f).value = saved[f] || ''; if ($(f).selectedIndex < 0) $(f).value = ''; }
   }
+  const still = allPlaces().map(([id]) => id), kept = Array.isArray(saved.where) ? still.filter(id => saved.where.includes(id)) : [];      // without services that are gone
+  where = kept.length && kept.length < still.length ? kept : null;
+  namePlaces();
   pickOne(true);
 }
 $('retry').onclick = () => start();
@@ -86,7 +88,7 @@ function fill(id, any, options){
 }
 
 /* ---------- where to look: the library, and which streaming services ---------- */
-// This lasts until the page is closed or reloaded, then it's everything again. null means everything.
+// Remembered on this device with the other filters. null means everything, including services added later.
 let where = null;
 const allPlaces = () => [['library', libraryLabel()], ...app.services.map(x => [String(x.id), x.name])];
 const wantLibrary = () => !streamingOn() || !where || where.includes('library');
@@ -130,7 +132,7 @@ function closePlaces(focus){
   $('placesMenu').hidden = true; $('places').setAttribute('aria-expanded', 'false');
   if (focus) $('places').focus();
   if (on.length) where = on.length === all.length ? null : on;
-  if (JSON.stringify(where) !== before) { namePlaces(); pickOne(true); }
+  if (JSON.stringify(where) !== before) { namePlaces(); remember(); pickOne(true); }
 }
 $('places').onclick = () => $('placesMenu').hidden ? openPlaces() : closePlaces(true);
 $('placesDone').onclick = () => closePlaces(true);
@@ -151,9 +153,10 @@ function showCount(){
 }
 $('seenChoice').onchange = () => { $('unwatched').checked = !!$('seenChoice').value; $('unwatched').dispatchEvent(new Event('change')); };
 
-const chosen = () => Object.fromEntries(FILTERS.map(k => [k, k === 'unwatched' ? $(k).checked : $(k).value]));
+const chosen = () => ({...Object.fromEntries(FILTERS.map(k => [k, k === 'unwatched' ? $(k).checked : $(k).value])), where});
+const remember = () => store.set('filters.' + who, chosen());
 for (const f of FILTERS) $(f).addEventListener('change', () => {
-  store.set('filters.' + who, chosen());
+  remember();
   pickOne(true);
 });
 
@@ -166,7 +169,7 @@ async function pickOne(changed){
   if (changed && wantStreaming()) say('Checking your streaming services…', 'busy');
   let problem = '';
   try {
-    const answer = await api('/pick', {who, filters: {...chosen(), where}}, waiting.signal);
+    const answer = await api('/pick', {who, filters: chosen()}, waiting.signal);
     if (id !== run) return;
     found = answer;
     if (changed) { showCount(); $('pick').disabled = true; }
