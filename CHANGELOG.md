@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Install or update with a single command
+
 ## 0.3.0
 
 - Keys for other apps, such as Home Assistant, to pick movies and vote as you

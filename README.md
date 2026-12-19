@@ -16,7 +16,26 @@ Can't decide what to watch? Off the Shelf picks a random movie from your Jellyfi
 
 ## Install
 
-Create a `docker-compose.yml`:
+On a computer with [Docker](https://docs.docker.com/engine/install/), run:
+
+```
+curl -fsSL https://raw.githubusercontent.com/headyfox/off-the-shelf/main/install.sh | sh
+```
+
+It downloads the latest release, starts it, and tells you the address to open from your home network. Setup opens by itself the first time.
+
+**To update,** run the same command again. Your settings, sign-ins, port and Docker networks stay as they are, and if the new version doesn't start, the old one is put back.
+
+- If your account can't use Docker, end the command with `| sudo sh` instead.
+- To use another port, end it with `| sh -s -- --port 8100`.
+- If an ad blocker stops notifications, `| sh -s -- --dns 1.1.1.1` gives the container its own DNS server.
+- It works on Linux, on a Mac, and on Windows inside WSL. [The script](install.sh) is short if you'd like to read it first.
+
+In setup, use your media server's network address, such as `192.168.1.20:8096`. Inside a container, `localhost` means the container itself.
+
+### With Docker Compose
+
+If you'd rather manage it yourself, create a `docker-compose.yml`:
 
 ```yaml
 services:
@@ -38,9 +57,7 @@ volumes:
   settings:
 ```
 
-Run `docker compose up -d`, then open `http://YOUR-DOCKER-COMPUTER:8095` from your home network. Setup opens by itself the first time.
-
-In setup, use your media server's network address, such as `192.168.1.20:8096`. Inside a container, `localhost` means the container itself.
+Run `docker compose up -d`, then open `http://YOUR-DOCKER-COMPUTER:8095` from your home network. To update it, run `docker compose pull` and `docker compose up -d`.
 
 To build it yourself instead, clone this repository and run `docker compose up -d --build`.
 
@@ -87,7 +104,7 @@ What the app does to protect itself:
 - Wrong passwords are limited for each account and each address. Administrators can see failed sign-ins in Settings, and they're in the container's log too, one line each, for tools like fail2ban: `Failed sign-in from 203.0.113.9: wrong password for sam`.
 - Passwords are passed to your media server and never saved.
 - Settings > **Sign out every device** ends every session, and cancels every key, at once.
-- The container runs as an ordinary user. With the compose file above, it's also read-only except for `/data`, and has no special permissions. The app itself can't open other files or start other programs.
+- The container runs as an ordinary user. With the install command or the compose file above, it's also read-only except for `/data`, and has no special permissions. The app itself can't open other files or start other programs.
 
 This hasn't had an independent security review. If you only want it for your own household, a VPN such as Tailscale is safer than putting it on the internet.
 
@@ -110,7 +127,7 @@ Notifications go through Apple's, Google's, Mozilla's or Microsoft's service, de
 | You want to sign everyone out from the command line | `docker exec off-the-shelf node server.js sign-out-all` |
 | It asks for https at home | You're using an address that looks public. Use the local one, or set `ALLOW_HTTP: "true"` under `environment` |
 | Notifications don't arrive, and the test says an address can't be reached | An ad blocker such as Pi-hole or AdGuard Home may be blocking it. Allow the address it names: `fcm.googleapis.com` for Chrome and Android, `web.push.apple.com` for Apple, `*.notify.windows.com` for Edge, or `updates.push.services.mozilla.com` for Firefox |
-| You want to start over or switch servers | `docker compose down -v`, then start it again |
+| You want to start over or switch servers | This deletes all of its settings. With the install command: `docker rm -f off-the-shelf && docker volume rm off-the-shelf`, then install it again. With Compose: `docker compose down -v`, then start it again |
 
 After either command, run `docker restart off-the-shelf`.
 
