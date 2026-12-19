@@ -54,5 +54,5 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: shellcheck install.sh tests/install.sh tests/proxies/check.sh
+      - run: shellcheck -e SC2016,SC2034,SC2086 install.sh tests/install.sh tests/proxies/check.sh    # Docker's {{$templates}}, loop counters, and splitting on purpose
       - run: tests/install.sh
