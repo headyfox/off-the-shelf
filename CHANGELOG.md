@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - Keys for other apps, such as Home Assistant, to pick movies and vote as you
 - Failed sign-ins are listed in Settings for administrators, and in the container's log
