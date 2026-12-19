@@ -63,6 +63,17 @@ header{padding:26px clamp(16px,3vw,40px)}
 #filters{margin:0;font-size:21px;line-height:2.3}
 #filters select{appearance:none;field-sizing:content;height:44px;max-width:100%;padding:0 2px;border:0;border-bottom:3px solid #fff;border-radius:0;background:none;color:#fff;font-weight:700;cursor:pointer}
 #filters select option{background:#fff;color:#111}
+#places{display:inline-block;vertical-align:baseline;min-height:0;max-width:100%;padding:0 2px;border:0;border-bottom:3px solid #fff;background:none;color:#fff;font-weight:700;line-height:1.3;text-align:left;padding-top:8px;padding-bottom:var(--under)}
+#filters{--under:3.7px}
+#placesMenu{position:absolute;z-index:1;display:flex;flex-direction:column;color-scheme:light;width:max-content;min-width:260px;max-width:calc(100vw - 24px);padding:10px;border-radius:8px;background:#fff;color:#111;font-size:19px;box-shadow:0 10px 40px rgb(0 0 0 / .6)}
+#placesMenu label{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 10px;border-radius:6px;cursor:pointer}
+#placesMenu label:hover{background:#eceef1}
+#placesList{flex:1;min-height:0;overflow:auto}
+#placesMenu .all{flex:none;font-weight:700;border-bottom:1px solid #c9cdd4;border-radius:6px 6px 0 0;margin-bottom:6px}
+#placesMenu input{width:20px;height:20px;margin:0;flex:none;accent-color:#111}
+#placesMenu :focus-visible{outline-color:#111;outline-offset:2px}
+#placesDone{flex:none;width:100%;height:48px;margin-top:8px;border:0;border-radius:6px;background:#111;color:#fff;font-weight:700}
+#placesDone:disabled{background:#c9cdd4;color:#4a4f58;cursor:default}
 #count{font-size:21px}
 #count.error{color:#ffd3cb;font-weight:600}
 #credit{color:#d5d8de;display:flex;align-items:center;gap:14px}
@@ -71,7 +82,7 @@ header{padding:26px clamp(16px,3vw,40px)}
 #credit img{display:block}
 @media(max-width:640px){
   .big{height:54px;padding:0 20px;font-size:18px}#open{padding:0 20px}
-  #filters{font-size:17px;line-height:2.2}#filters select{height:38px}
+  #filters{font-size:17px;line-height:2.2}#filters select{height:38px}#filters{--under:6px}
   #who{gap:4px}.stage{gap:14px}
   #who span{padding:0 10px}.pill{padding:0 12px}
 }

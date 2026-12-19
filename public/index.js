@@ -1,4 +1,4 @@
-const FILTERS = ['source', 'genre', 'length', 'decade', 'unwatched'];
+const FILTERS = ['genre', 'length', 'decade', 'unwatched'];
 
 let app = null;                               // {profiles: [{id, name, label}], hasTmdbKey, services}
 const streamingOn = () => app.hasTmdbKey && app.services.length > 0;
@@ -59,11 +59,10 @@ async function loadPerson(){
   let choices;
   try { choices = await api('/options?who=' + w); } catch (err) { if (id === run) loadFailed(err); return; }
   if (id !== run) return;
-  const label = libraryLabel(), group = w === 'together', two = app.profiles.length === 2, seenOptions = $('seenChoice').options;
+  const group = w === 'together', two = app.profiles.length === 2, seenOptions = $('seenChoice').options;
   $('lead').textContent = group ? 'Show us' : 'Show me';
   seenOptions[0].textContent = group ? (two ? 'neither of us has seen' : 'none of us has seen') : 'I haven’t seen';
   seenOptions[1].textContent = group ? 'we may have seen' : 'I may have seen';
-  $('both').textContent = `${label} or streaming`; $('only').textContent = `${label} only`;
   setupFilters(choices);
 }
 
@@ -77,6 +76,9 @@ function setupFilters({genres, decades}){
     if (f === 'unwatched') { $(f).checked = !!saved[f]; $('seenChoice').value = saved[f] ? '1' : ''; }
     else { $(f).value = saved[f] || ''; if ($(f).selectedIndex < 0) $(f).value = ''; }
   }
+  const still = allPlaces().map(([id]) => id), kept = Array.isArray(saved.where) ? still.filter(id => saved.where.includes(id)) : [];      // without services that are gone
+  where = kept.length && kept.length < still.length ? kept : null;
+  namePlaces();
   pickOne(true);
 }
 $('retry').onclick = () => start();
@@ -85,8 +87,59 @@ function fill(id, any, options){
   $(id).replaceChildren(new Option(any, ''), ...options.map(([v, t]) => new Option(t, v)));
 }
 
-const wantLibrary = () => !streamingOn() || $('source').value !== 'streaming';
-const wantStreaming = () => streamingOn() && $('source').value !== 'library';
+/* ---------- where to look: the library, and which streaming services ---------- */
+// Remembered on this device with the other filters. null means everything, including services added later.
+let where = null;
+const allPlaces = () => [['library', libraryLabel()], ...app.services.map(x => [String(x.id), x.name])];
+const wantLibrary = () => !streamingOn() || !where || where.includes('library');
+const wantStreaming = () => streamingOn() && (!where || where.some(x => x !== 'library'));
+const ticks = () => [...$('placesList').querySelectorAll('input')];
+
+function namePlaces(){
+  const label = libraryLabel(), some = app.services.filter(x => !where || where.includes(String(x.id)));
+  const streaming = some.length === app.services.length ? 'streaming' : some.length < 3 ? some.map(x => x.name).join(' or ') : `${some.length} services`;
+  $('places').textContent = !wantStreaming() ? `${label} only` : wantLibrary() ? (/ or /.test(streaming) ? `${label}, ${streaming}` : `${label} or ${streaming}`) : streaming === 'streaming' ? 'streaming only' : streaming;
+}
+
+function openPlaces(){
+  $('placesList').replaceChildren(...allPlaces().map(([id, name]) => {
+    const label = document.createElement('label'), input = document.createElement('input');
+    input.type = 'checkbox'; input.value = id; input.checked = !where || where.includes(id);
+    input.onchange = showTicks;
+    label.append(input, ' ' + name);
+    return label;
+  }));
+  const menu = $('placesMenu'), b = $('places').getBoundingClientRect();
+  menu.hidden = false; $('places').setAttribute('aria-expanded', 'true');
+  const above = b.top - 16, below = innerHeight - b.bottom - 16, up = above > below;
+  menu.style.maxHeight = Math.max(200, up ? above : below) + 'px';
+  menu.style.left = Math.max(12, Math.min(b.left, document.documentElement.clientWidth - menu.offsetWidth - 12)) + scrollX + 'px';
+  menu.style.top = Math.max(8, up ? b.top + scrollY - menu.offsetHeight - 8 : b.bottom + scrollY + 8) + 'px';
+  showTicks();
+  $('everywhere').focus();
+}
+function showTicks(){
+  const on = ticks().filter(x => x.checked).length;
+  $('everywhere').checked = on === ticks().length; $('everywhere').indeterminate = on > 0 && on < ticks().length;
+  $('placesDone').disabled = !on;
+}
+$('everywhere').onchange = () => { ticks().forEach(x => x.checked = $('everywhere').checked); showTicks(); };
+
+// Picks again once, when the menu closes, so each tick doesn't use up a movie. With nothing ticked, the choice stays as it was.
+function closePlaces(focus){
+  if ($('placesMenu').hidden) return;
+  const all = ticks(), on = all.filter(x => x.checked).map(x => x.value), before = JSON.stringify(where);
+  $('placesMenu').hidden = true; $('places').setAttribute('aria-expanded', 'false');
+  if (focus) $('places').focus();
+  if (on.length) where = on.length === all.length ? null : on;
+  if (JSON.stringify(where) !== before) { namePlaces(); remember(); pickOne(true); }
+}
+$('places').onclick = () => $('placesMenu').hidden ? openPlaces() : closePlaces(true);
+$('placesDone').onclick = () => closePlaces(true);
+$('placesMenu').onkeydown = e => { if (e.key === 'Escape') closePlaces(true); };
+document.addEventListener('pointerdown', e => { if (!$('placesMenu').contains(e.target) && e.target !== $('places')) closePlaces(); });
+$('placesMenu').addEventListener('focusout', e => { if (e.relatedTarget && !$('placesMenu').contains(e.relatedTarget) && e.relatedTarget !== $('places')) closePlaces(); });
+
 
 function showCount(){
   const n = found.library + (found.streaming || 0), num = found.library.toLocaleString(), total = found.streaming || 0;
@@ -100,9 +153,10 @@ function showCount(){
 }
 $('seenChoice').onchange = () => { $('unwatched').checked = !!$('seenChoice').value; $('unwatched').dispatchEvent(new Event('change')); };
 
-const chosen = () => Object.fromEntries(FILTERS.map(k => [k, k === 'unwatched' ? $(k).checked : $(k).value]));
+const chosen = () => ({...Object.fromEntries(FILTERS.map(k => [k, k === 'unwatched' ? $(k).checked : $(k).value])), where});
+const remember = () => store.set('filters.' + who, chosen());
 for (const f of FILTERS) $(f).addEventListener('change', () => {
-  store.set('filters.' + who, chosen());
+  remember();
   pickOne(true);
 });
 

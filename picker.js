@@ -32,9 +32,17 @@ function combine(lists){
 function cleanFilters(f){
   const number = x => { x = +x; return Number.isInteger(x) && x > 0 && x < 10000 ? x : 0; };
   f = f && typeof f === 'object' ? f : {};
-  return {source: ['library', 'streaming'].includes(f.source) ? f.source : '', genre: typeof f.genre === 'string' ? f.genre.slice(0, 100) : '', length: number(f.length), decade: number(f.decade), unwatched: f.unwatched === true};
+  return {where: Array.isArray(f.where) ? f.where.slice(0, 101).map(String) : null, genre: typeof f.genre === 'string' ? f.genre.slice(0, 100) : '', length: number(f.length), decade: number(f.decade), unwatched: f.unwatched === true};
 }
 const matches = f => m => (!f.genre || m.genres.includes(f.genre)) && (!f.length || (m.minutes > 0 && m.minutes <= f.length)) && (!f.decade || decadeOf(m) === f.decade) && (!f.unwatched || !m.watched);
+
+// Where to look: the library, and which of the streaming services that were set up. With nothing chosen, or nothing that's still there, it's everywhere.
+function places({where}, streaming){
+  if (!streaming) return {library: true, streaming: null};
+  const library = !where || where.includes('library'), services = streaming.services.filter(x => !where || where.includes(String(x.id)));
+  if (!library && !services.length) return {library: true, streaming};
+  return {library, streaming: services.length ? {...streaming, services} : null};
+}
 
 // What there is to filter by.
 function options(movies, streaming){
@@ -137,10 +145,11 @@ module.exports = tmdb => {
   }
 
   // A coin flip between the library and streaming, then even odds within it.
-  async function choose({movies, pool, catalog: c, filters, seen, gone = () => false}){
+  // both: whether the library is being searched too, so its movies shouldn't also come up as streaming ones.
+  async function choose({movies, pool, both, catalog: c, filters, seen, gone = () => false}){
     const library = pool.length > 0;
     if (c?.total && (!library || randomInt(2))) {
-      const both = filters.source !== 'streaming', skip = new Set(movies.filter(m => m.tmdb && (both || (filters.unwatched && m.watched))).map(m => m.tmdb));
+      const skip = new Set(movies.filter(m => m.tmdb && (both || (filters.unwatched && m.watched))).map(m => m.tmdb));
       const m = await chooseStreaming(c, seen, skip, gone);
       if (m || !library) return m;
     }
@@ -149,4 +158,4 @@ module.exports = tmdb => {
 
   return {catalog, choose};
 };
-Object.assign(module.exports, {fromLibrary, combine, cleanFilters, matches, options, chooseLibrary});
+Object.assign(module.exports, {fromLibrary, combine, cleanFilters, matches, places, options, chooseLibrary});

@@ -285,14 +285,16 @@ check('streaming: key, services, and only the needed TMDB routes', {}, async w =
 });
 check('streaming: picks, and the library alone when TMDB can’t be used', {}, async w => {
   await w.setUp(); const id = (await w.call('/status')).me.id;
-  await w.call('/settings/tmdb', {key: 'tmdb-key'}); await w.call('/settings/services', {region: 'US', services: [{id: 8, name: 'Netflix'}]});
+  await w.call('/settings/tmdb', {key: 'tmdb-key'}); await w.call('/settings/services', {region: 'US', services: [{id: 8, name: 'Netflix'}, {id: 15, name: 'Hulu'}]});
   for (let i = 0; i < 5; i++) {
-    const d = await pick(w.call, id, {source: 'streaming'});
-    assert.deepEqual([d.library, d.streaming, d.movie.services], [0, 900, ['Netflix']]);
+    const d = await pick(w.call, id, {where: ['8']});
+    assert.deepEqual([d.library, d.streaming, d.movie.services], [0, 900, ['Netflix']], 'names only the services being searched');
     assert.equal(d.movie.tmdb % 2, 1, 'never a rental'); assert.match(d.movie.link, /themoviedb/);
   }
   const both = await pick(w.call, id); assert.deepEqual([both.library, both.streaming], [620, 900]);
-  const only = await pick(w.call, id, {source: 'library'}); assert.deepEqual([only.library, only.streaming, only.movie.services], [620, null, null]);
+  const only = await pick(w.call, id, {where: ['library']}); assert.deepEqual([only.library, only.streaming, only.movie.services], [620, null, null]);
+  const hulu = await pick(w.call, id, {where: ['15']}); assert.deepEqual([hulu.library, hulu.streaming, hulu.movie.services], [0, 60, ['Hulu']]);
+  assert.equal((await pick(w.call, id, {where: ['337']})).library, 620, 'a service nobody set up is ignored');
   const file = JSON.parse(w.file('settings.json'));
   await w.down(); fs.writeFileSync(path.join(w.data, 'settings.json'), JSON.stringify({...file, tmdbKey: 'expired'})); await w.up();
   const d = await pick(w.call, id);

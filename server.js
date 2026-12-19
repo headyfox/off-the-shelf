@@ -501,14 +501,13 @@ async function filterOptions(url, me){
 
 // Answers with how many movies match and one of them: {library, streaming, empty, trouble, movie, problem}
 async function pick({who, filters}, req, me){
-  const key = shownKey(me, who), f = picker.cleanFilters(filters), stream = f.source === 'library' ? null : streaming();
-  if (!streaming()) f.source = '';
-  const movies = await moviesFor(me, who), pool = f.source === 'streaming' ? [] : movies.filter(picker.matches(f)), gone = () => req.socket.destroyed;
+  const key = shownKey(me, who), f = picker.cleanFilters(filters), {library: both, streaming: stream} = picker.places(f, streaming());
+  const movies = await moviesFor(me, who), pool = both ? movies.filter(picker.matches(f)) : [], gone = () => req.socket.destroyed;
   const known = fn => fn.catch(err => { if (!(err instanceof Fail)) console.error(err); return {failed: err instanceof Fail ? err.message : 'Something went wrong. Check the container’s log.'}; });
   const c = stream && await known(catalog(f, stream));
   const answer = {library: pool.length, streaming: stream ? c.total || 0 : null, empty: !movies.length, trouble: c?.failed || '', movie: null, problem: ''};
   if (gone() || !answer.library && !answer.streaming) return answer;
-  const m = await known(choose({movies, pool, catalog: c, filters: f, seen: shownTo(key), gone}).then(movie => ({movie})));
+  const m = await known(choose({movies, pool, both, catalog: c, filters: f, seen: shownTo(key), gone}).then(movie => ({movie})));
   saveShown();
   if (m.failed) answer.problem = m.failed;
   else if (m.movie) answer.movie = describe(m.movie, who === 'together' ? visible(me).length : 1);

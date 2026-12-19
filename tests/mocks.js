@@ -108,18 +108,18 @@ function plexServer(count){
   }};
 }
 
-// The key is "tmdb-key". Even ids can only be rented, so the app must never pick them.
+// The key is "tmdb-key". Even ids can only be rented, so the app must never pick them. Netflix has the odd ids, and Hulu every third one of those.
 const tmdbServer = () => ({start: () => listen(({p, q, send}) => {
   if (q.api_key !== 'tmdb-key') return send({}, 401);
   if (p === '/watch/providers/regions') return send({results: [{iso_3166_1: 'US', english_name: 'United States'}, {iso_3166_1: 'GB', english_name: 'United Kingdom'}]});
   if (p === '/watch/providers/movie') return send({results: [[8, 'Netflix'], [9, 'Amazon Prime Video'], [15, 'Hulu'], [337, 'Disney Plus'], [386, 'Peacock Premium'], [531, 'Paramount Plus']].map(([provider_id, provider_name], i) => ({provider_id, provider_name, display_priorities: {US: i, GB: i}}))});
   if (p === '/discover/movie') {
-    const total = 900, start = (q.page - 1) * 20;
-    return send({total_results: total, results: Array.from({length: Math.min(20, total - start)}, (_, k) => { const i = 5001 + start + k, m = movie(i); return {id: i, title: m.title, release_date: `${m.year}-03-04`, overview: PLOT, vote_average: 6.8, poster_path: null}; })});
+    const hulu = q.with_watch_providers === '15', total = hulu ? 60 : 900, start = (q.page - 1) * 20;
+    return send({total_results: total, results: Array.from({length: Math.min(20, total - start)}, (_, k) => { const i = 5001 + (start + k) * (hulu ? 6 : 1), m = movie(i); return {id: i, title: m.title, release_date: `${m.year}-03-04`, overview: PLOT, vote_average: 6.8, poster_path: null}; })});
   }
   const i = +p.split('/')[2], m = movie(i);
   if (p.endsWith('/videos')) return send({results: i % 3 ? [{site: 'YouTube', type: 'Clip', key: 'a-clip-only'}] : [{site: 'Vimeo', type: 'Trailer', key: '123'}, {site: 'YouTube', type: 'Trailer', official: false, key: 'fan-trailer'}, {site: 'YouTube', type: 'Trailer', official: true, key: video('tmd', i)}]});
-  send({runtime: m.minutes, genres: [{name: m.genre}], release_dates: {results: []}, 'watch/providers': {results: {US: {link: `https://www.themoviedb.org/movie/${i}/watch?locale=US`, [i % 2 ? 'flatrate' : 'rent']: [{provider_id: 8, provider_name: 'Netflix'}]}}}});
+  send({runtime: m.minutes, genres: [{name: m.genre}], release_dates: {results: []}, 'watch/providers': {results: {US: {link: `https://www.themoviedb.org/movie/${i}/watch?locale=US`, [i % 2 ? 'flatrate' : 'rent']: [{provider_id: 8, provider_name: 'Netflix'}, ...(i % 6 === 3 ? [{provider_id: 15, provider_name: 'Hulu'}] : [])]}}}});
 })});
 
 module.exports = {mediaServer, plexServer, tmdbServer, youtube, video, watched, title};
