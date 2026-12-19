@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add a logo, shown on the sign-in page, in the browser tab and when the app is saved to a phone's home screen
+
 ## 0.2.1
 
 - Show the TMDB logo beside the credit for its data
