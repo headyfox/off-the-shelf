@@ -114,7 +114,7 @@ check('settings: admins see everything, others only their own', {}, async w => {
   const saved = sam.waitForResponse('**/settings/new-people'); finishSaving(); await (await saved).finished(); await sam.waitForTimeout(100);
   assert.ok(await sam.getByRole('button', {name: 'Yes, remove alex'}).isVisible(), 'still asking after another change is saved');
   await sam.getByRole('button', {name: 'Yes, remove alex'}).click(); await sam.locator('#people li').nth(1).waitFor({state: 'detached'});
-  await alex.locator('#pick').click().catch(() => {}); await alex.reload(); await alex.waitForURL('**/signin');
+  await alex.locator('#pick').click(); await alex.waitForURL('**/signin');        // the next pick finds out
   await signIn(alex, 'alex'); await alex.locator('#password .error', {hasText: 'isn’t taking new people'}).waitFor();
   assert.equal((await alexApi('/status')).signedIn, false);
 
@@ -218,8 +218,8 @@ check('voting, from one screen to the other and back', {}, async w => {
   await w.setUp(); const alexApi = await w.as('alex'); await w.call('/me', {share: true}); await alexApi('/me', {share: true});
   const sam = await device(w), alex = await device(w, {viewport: {width: 390, height: 780}, hasTouch: true});
   const now = page => page.evaluate(() => check()), voting = page => page.locator('body.voting #result:not(.changing) #yes:enabled').waitFor(), bar = (page, like) => page.locator('#votes .vote', {hasText: like}).waitFor();
+  for (const page of [sam, alex]) { await page.waitForURL('**/signin'); await page.evaluate(() => store.set('noNotify', true)); }      // some test browsers block notifications and some don't, so leave the offer out
   await signIn(sam, 'sam'); await ready(sam); await signIn(alex, 'alex'); await ready(alex);
-  for (const page of [sam, alex]) { await page.getByRole('button', {name: 'No thanks'}).click(); await page.locator('#votes .vote').waitFor({state: 'detached'}); }
   const first = await text(sam, '#title');
   assert.equal(await text(sam, '#send'), 'Send to alex');
   await sam.locator('#send').click(); await bar(sam, `Waiting for alex to vote on ${first}`); assert.equal(await text(sam, '#send'), 'Sent');
