@@ -10,8 +10,8 @@ ok() { echo "ok: $1"; }
 install() { image=$1; shift; OTS_IMAGE=$image sh -s -- "$@" < install.sh > /tmp/out 2>&1; }      # through a pipe, as in the README
 says() { grep -qF -- "$1" /tmp/out || fail "should say: $1"; }
 answers() { curl -fsS "http://localhost:$1/api/health" >/dev/null || fail "should answer on port $1"; }
-id() { docker inspect -f '{{.Id}}' "$NAME"; }
-setting() { docker inspect -f "$1" "$NAME"; }
+id() { docker container inspect -f '{{.Id}}' "$NAME"; }
+setting() { docker container inspect -f "$1" "$NAME"; }
 
 docker build -q -t ots:one . >/dev/null
 printf 'FROM ots:one\nLABEL version=two\n' | docker build -q -t ots:two - >/dev/null
@@ -30,7 +30,7 @@ ok "running it again with nothing new changes nothing"
 
 install ots:two || fail "update"
 says "Your settings and sign-ins are as you left them"; answers 8095; [ "$(docker exec "$NAME" cat /data/keep)" = mine ] || fail "should keep the data"
-[ "$(setting '{{.Config.Labels.version}}')" = two ] || fail "should be the new one"; docker inspect off-the-shelf-old >/dev/null 2>&1 && fail "should tidy up"
+[ "$(setting '{{.Config.Labels.version}}')" = two ] || fail "should be the new one"; docker container inspect off-the-shelf-old >/dev/null 2>&1 && fail "should tidy up"
 ok "an update keeps the data"
 
 install ots:two --port 8100 --dns 1.1.1.1 || fail "options"; answers 8100
@@ -62,7 +62,7 @@ ok "a container started by hand keeps its volume, port, networks and settings"
 clean
 
 docker run -d --name blocker -p 8095:8095 ots:one >/dev/null
-if install ots:one; then fail "should report the port"; fi; says "Something else is using port 8095"; says "--port 8100"; docker inspect "$NAME" >/dev/null 2>&1 && fail "should leave nothing behind"
+if install ots:one; then fail "should report the port"; fi; says "Something else is using port 8095"; says "--port 8100"; docker container inspect "$NAME" >/dev/null 2>&1 && fail "should leave nothing behind"
 install ots:one --port 8100 || fail "another port"; answers 8100
 ok "a port that's taken is explained"
 clean
