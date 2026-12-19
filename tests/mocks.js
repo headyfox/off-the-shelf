@@ -122,4 +122,4 @@ const tmdbServer = () => ({start: () => listen(({p, q, send}) => {
   send({runtime: m.minutes, genres: [{name: m.genre}], release_dates: {results: []}, 'watch/providers': {results: {US: {link: `https://www.themoviedb.org/movie/${i}/watch?locale=US`, [i % 2 ? 'flatrate' : 'rent']: [{provider_id: 8, provider_name: 'Netflix'}]}}}});
 })});
 
-module.exports = {mediaServer, plexServer, tmdbServer, youtube, video, watched};
+module.exports = {mediaServer, plexServer, tmdbServer, youtube, video, watched, title};

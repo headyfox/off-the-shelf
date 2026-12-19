@@ -15,11 +15,11 @@ function toSignIn(){
   return forever;                             // the page is being replaced, so nothing waiting on this should carry on
 }
 
-async function api(path, body){
+async function api(path, body, signal){
   let r;
   const headers = sessionHeader();
   if (body) headers['Content-Type'] = 'application/json';
-  try { r = await fetch('api' + path, {method: body ? 'POST' : 'GET', headers, body: body && JSON.stringify(body)}); }
+  try { r = await fetch('api' + path, {method: body ? 'POST' : 'GET', headers, body: body && JSON.stringify(body), signal}); }
   catch { throw new Error('Can’t reach the Off the Shelf container. Check that it’s running.'); }
   const d = await r.json().catch(() => ({}));
   if (d.login) return toSignIn();

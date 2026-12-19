@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add a logo, shown on the sign-in page, in the browser tab and when the app is saved to a phone's home screen
+- Choose movies on the server instead of in the browser. It looks and works the same, opens faster with big libraries, and is the groundwork for voting and Home Assistant
 
 ## 0.2.1
 

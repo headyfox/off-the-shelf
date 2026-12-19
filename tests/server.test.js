@@ -5,7 +5,8 @@ const {world} = require('./app.js');
 
 // runs a test against a fresh app and always cleans up
 const check = (name, options, fn) => test(name, async () => { const w = await world(options); try { await fn(w); } finally { await w.close(); } });
-const movies = async (call, who) => { const all = []; for (;;) { const d = await call(`/movies?who=${who}&start=${all.length}`); assert.equal(d.status, 200, d.error); all.push(...d.Items); if (all.length >= d.TotalRecordCount) return all; } };
+const pick = async (call, who, filters) => { const d = await call('/pick', {who, filters}); assert.equal(d.status, 200, d.error); assert.equal(d.problem, ''); return d; };
+const WATCHED = async (call, who) => (await pick(call, who)).library - (await pick(call, who, {unwatched: true})).library;
 const soon = async (fn, want) => { for (let i = 0; i < 40 && fn() !== want; i++) await new Promise(r => setTimeout(r, 50)); assert.equal(fn(), want); };
 const INTERNET = {'X-Forwarded-For': '203.0.113.9', 'X-Forwarded-Proto': 'https'};
 // moves the app's idea of "a while ago" on, by restarting it: it asks the media server about everyone again
@@ -20,18 +21,23 @@ check('Jellyfin: finds the server, signs in and lists every movie', {}, async w 
   assert.match((await w.call('/setup/account', {type: 'jellyfin', server: w.at.jellyfin, user: 'sam', password: 'nope'})).error, /Wrong username or password/);
   assert.equal((await w.call('/status')).ready, false);
   assert.equal((await w.setUp()).movies, 620);
-  const {me} = await w.call('/status'), list = await movies(w.call, me.id);
-  assert.equal(new Set(list.map(m => m.Id)).size, 620);
+  const {me} = await w.call('/status'), options = await w.call('/options?who=' + me.id);
+  assert.deepEqual(options.genres, ['Comedy', 'Drama', 'Horror', 'Mystery', 'Science Fiction']); assert.equal(options.decades[0], 2020);
+  assert.equal((await pick(w.call, me.id, {genre: 'Comedy'})).library, 124);
+  let d; do d = await pick(w.call, me.id); while (!d.movie.poster || !d.movie.backdrop);
+  assert.equal(d.library, 620); assert.equal(d.streaming, null);
+  assert.ok(d.movie.title && d.movie.year && d.movie.minutes && d.movie.link.includes(d.movie.id));
   for (const kind of ['poster', 'backdrop']) {
-    const image = await fetch(`${w.url}/api/${kind}/${me.id}/${list[0].Id}`, {headers: {'X-Session': w.session}});
+    const image = await fetch(`${w.url}/${d.movie[kind]}`, {headers: {'X-Session': w.session}});
     assert.equal(image.headers.get('content-type'), 'image/svg+xml');
   }
 });
 check('Emby: signs in and lists every movie', {}, async w => {
   assert.equal((await w.setUp('sam', 'emby')).movies, 620);
   const s = await w.call('/status');
-  assert.equal((await movies(w.call, s.me.id)).length, 620);
-  assert.match(s.profiles[0].itemLink, /web\/index\.html#!\/item\?id=\{id\}/);
+  const d = await pick(w.call, s.me.id);
+  assert.equal(d.library, 620);
+  assert.ok(d.movie.link.includes(`/web/index.html#!/item?id=${d.movie.id}&`));
   const alex = await w.as('alex');
   assert.equal((await alex('/status')).me.name, 'alex');
 });
@@ -48,10 +54,12 @@ check('Plex: PIN sign-in, finds the server, fills in genres', {}, async w => {
   const r = await w.call('/setup/plex/connect', {flow: f.flow, server: 'plex-server'});
   assert.equal(r.movies, 620, r.error);
   w.session = r.session;
-  const list = await movies(w.call, (await w.call('/status')).me.id);
-  assert.ok(list.every(m => m.Genres.length === 1));
-  assert.equal(list[7].ProviderIds.Tmdb, '1007');
-  assert.equal(list.filter(m => m.UserData.Played).length, 310);
+  const {me} = await w.call('/status');
+  assert.equal((await w.call('/options?who=' + me.id)).genres.length, 5);
+  for (const genre of ['Drama', 'Mystery']) assert.equal((await pick(w.call, me.id, {genre})).library, 124);
+  const {movie} = await pick(w.call, me.id);
+  assert.equal(+movie.tmdb, 1000 + +movie.id);
+  assert.equal(await WATCHED(w.call, me.id), 310);
 });
 check('Plex: falls back to a typed address', {}, async w => {
   w.plex.state.reachable = false;
@@ -78,7 +86,7 @@ check('a first sign-in creates a profile, and the next one finds it again', {}, 
   assert.equal((await again('/status')).me.id, id);
   assert.notEqual(again.session, alex.session);
   assert.equal((await alex('/status')).signedIn, true, 'the first device stays signed in');
-  assert.equal((await movies(alex, id)).filter(m => m.UserData.Played).length, 310);
+  assert.equal(await WATCHED(alex, id), 310);
   assert.equal((await w.call('/status')).people.length, 2);
   await soon(() => w.jellyfin.tokens.size, 2);
   await alex('/logout', {});
@@ -91,11 +99,11 @@ check('nothing is given away before signing in', {}, async w => {
   const out = {'X-Session': ''}, s = await w.call('/status', null, out);
   assert.deepEqual(s, {ready: true, signedIn: false, label: 'Jellyfin', type: 'jellyfin', needsHttps: false, status: 200});
   for (const session of ['', 'x', w.session.slice(1), '__proto__', 'constructor'])
-    for (const route of ['/movies?who=' + id, '/shown?who=' + id, `/poster/${id}/1`, `/backdrop/${id}/1`, '/trailer?ids=lib00000004', '/tmdb/discover/movie', '/nope']) {
+    for (const route of ['/options?who=' + id, `/poster/${id}/1`, `/backdrop/${id}/1`, '/trailer?ids=lib00000004', '/tmdb/discover/movie', '/nope']) {
       const d = await w.call(route, null, {'X-Session': session});
       assert.equal(d.status, 401, route); assert.equal(d.login, true);
     }
-  for (const route of ['/me', '/shown', '/logout', '/settings/tmdb', '/settings/services', '/settings/no-streaming', '/settings/address', '/settings/new-people', '/settings/remove', '/settings/sign-out-all'])
+  for (const route of ['/me', '/pick', '/logout', '/settings/tmdb', '/settings/services', '/settings/no-streaming', '/settings/address', '/settings/new-people', '/settings/remove', '/settings/sign-out-all'])
     assert.equal((await w.call(route, {}, out)).status, 401, route);
   for (const route of ['/setup/server', '/setup/account', '/setup/plex/start', '/setup/plex/check', '/setup/plex/connect'])
     for (const h of [out, {}]) assert.equal((await w.call(route, {type: 'jellyfin', server: w.at.emby}, h)).status, 403, 'setup is closed: ' + route);
@@ -106,7 +114,7 @@ check('nothing is given away before signing in', {}, async w => {
 
 check('secrets never reach the browser, and passwords and session keys are never saved', {}, async w => {
   await w.setUp(); await w.call('/settings/tmdb', {key: 'tmdb-key'});
-  const s = await w.call('/status'), seen = JSON.stringify([s, await w.call('/movies?who=' + s.me.id), await w.call('/me', {name: 'Sammy'})]);
+  const s = await w.call('/status'), seen = JSON.stringify([s, await w.call('/options?who=' + s.me.id), await pick(w.call, s.me.id), await w.call('/me', {name: 'Sammy'})]);
   for (const secret of [...w.jellyfin.tokens.keys(), 'tmdb-key']) assert.ok(!seen.includes(secret));
   for (const file of ['settings.json', 'sessions.json']) {
     assert.ok(!w.file(file).includes('correct')); assert.ok(!w.file(file).includes(w.session));
@@ -195,7 +203,7 @@ check('removing people, stopping new ones, and signing everyone out', {}, async 
   assert.ok((await w.as('alex')).session, 'people already here can still sign in');
   assert.equal((await w.as('kim')).status, 403);
   assert.equal((await w.call('/settings/remove', {id})).people.length, 1);
-  assert.equal((await alex('/movies?who=' + id)).status, 401);
+  assert.equal((await alex('/options?who=' + id)).status, 401);
   await soon(() => w.jellyfin.tokens.size, 1);
   assert.equal((await w.as('alex')).status, 403);
   assert.equal((await w.as('alex', 'wrong')).status, 400, 'strangers can’t tell that new people are stopped');
@@ -208,27 +216,57 @@ check('removing people, stopping new ones, and signing everyone out', {}, async 
 check('watch history is private until both people agree', {}, async w => {
   await w.setUp(); const alex = await w.as('alex'), kim = await w.as('kim');
   const ids = Object.fromEntries((await w.call('/status')).people.map(p => [p.name, p.id]));
-  const peeks = id => [`/movies?who=${id}`, `/shown?who=${id}`, `/poster/${id}/1`, `/backdrop/${id}/1`];
+  const peeks = id => [`/options?who=${id}`, `/poster/${id}/1`, `/backdrop/${id}/1`];
   assert.equal((await alex('/status')).askShare, true);
   await alex('/me', {share: true});
   assert.deepEqual((await alex('/status')).profiles.map(p => p.name), ['alex'], 'nobody else has agreed yet');
-  for (const route of [...peeks(ids.alex), '/shown?who=together']) assert.equal((await kim(route)).status, 404, route);
+  for (const route of [...peeks(ids.alex), '/options?who=together']) assert.equal((await kim(route)).status, 404, route);
   for (const route of peeks(ids.sam)) assert.equal((await alex(route)).status, 404, route);
-  assert.equal((await kim('/shown', {who: ids.alex, add: ['x']})).status, 404);
+  for (const who of [ids.alex, 'together', undefined, '__proto__']) assert.equal((await kim('/pick', {who})).status, 404);
+  assert.equal((await alex('/pick', {who: ids.sam})).status, 404);
   await w.call('/me', {share: true}); await kim('/me', {share: false});
   assert.deepEqual((await alex('/status')).profiles.map(p => p.name), ['alex', 'sam']);
-  assert.equal((await movies(alex, ids.sam)).filter(m => m.UserData.Played).length, 207);
+  assert.equal(await WATCHED(alex, ids.sam), 207);
+  const both = await pick(alex, 'together', {unwatched: true});
+  assert.equal(both.library, 207, 'neither every 3rd nor every 2nd of 620'); assert.equal(both.movie.watched, false); assert.equal(both.movie.from, '');
   assert.deepEqual((await kim('/status')).profiles.map(p => p.name), ['kim']);
   await w.call('/me', {share: false});
-  assert.equal((await alex('/movies?who=' + ids.sam)).status, 404, 'changing your mind works straight away');
+  for (const who of [ids.sam, 'together']) assert.equal((await alex('/pick', {who})).status, who === 'together' ? 200 : 404, 'changing your mind works straight away');
+  assert.equal(await WATCHED(alex, 'together'), 310, 'only Alex’s own history is left');
 });
-check('what each person has been shown is kept apart, and survives restarts', {}, async w => {
-  await w.setUp(); const alex = await w.as('alex'), a = (await w.call('/status')).me.id, b = (await alex('/status')).me.id;
-  await w.call('/shown', {who: a, add: ['x', 'y']}); await w.call('/shown', {who: a, remove: ['x']});
+check('nothing repeats until everything has come up, even after a restart, and each person has their own list', {count: 6}, async w => {
+  await w.setUp(); const alex = await w.as('alex'), a = (await w.call('/status')).me.id, b = (await alex('/status')).me.id, got = [];
+  for (let i = 0; i < 3; i++) got.push((await pick(w.call, a)).movie.id);
   await later(w);
-  assert.deepEqual((await w.call('/shown?who=' + a)).list, ['y']);
-  assert.deepEqual((await alex('/shown?who=' + b)).list, []);
+  for (let i = 0; i < 3; i++) got.push((await pick(w.call, a)).movie.id);
+  assert.equal(new Set(got).size, 6);
+  assert.notEqual((await pick(w.call, a)).movie.id, got[5]);
+  const hers = []; for (let i = 0; i < 6; i++) hers.push((await pick(alex, b)).movie.id);
+  assert.equal(new Set(hers).size, 6);
 });
+check('watching something is noticed the next time the picker opens', {count: 6}, async w => {
+  await w.setUp(); const id = (await w.call('/status')).me.id, [, me] = [...w.jellyfin.tokens][0];
+  assert.equal(await WATCHED(w.call, id), 2);
+  me.user = 'alex';                            // stands in for a different watch history
+  assert.equal(await WATCHED(w.call, id), 2, 'kept in memory until then');
+  await w.call('/options?who=' + id);
+  assert.equal(await WATCHED(w.call, id), 3);
+});
+check('filters that match nothing, and libraries with nothing in them', {count: 0}, async w => {
+  await w.setUp(); const id = (await w.call('/status')).me.id, d = await pick(w.call, id);
+  assert.deepEqual([d.library, d.streaming, d.empty, d.movie], [0, null, true, null]);
+});
+check('picking stops when the media server does, and says so', {}, async w => {
+  await w.setUp(); const id = (await w.call('/status')).me.id;
+  w.jellyfin.state.down = true;
+  assert.match((await w.call('/pick', {who: id})).error, /Inside a container/);
+  w.jellyfin.state.down = false;
+  assert.equal((await pick(w.call, id)).library, 620, 'and works again by itself');
+  for (const [t, x] of w.jellyfin.tokens) if (x.user === 'sam') w.jellyfin.tokens.delete(t);
+  const d = await w.call('/options?who=' + id);
+  assert.equal(d.status, 401); assert.equal(d.login, true);
+});
+
 check('names', {}, async w => {
   await w.setUp(); const alex = await w.as('alex');
   assert.equal((await alex('/me', {name: '  Alex   P '})).me.name, 'Alex P');
@@ -242,8 +280,23 @@ check('streaming: key, services, and only the needed TMDB routes', {}, async w =
   assert.match((await w.call('/settings/tmdb', {key: 'wrong'})).error, /didn’t accept/);
   assert.equal((await w.call('/settings/tmdb', {key: 'tmdb-key'})).hasTmdbKey, true);
   assert.equal((await w.call('/settings/services', {region: 'US', services: [{id: 8, name: 'Netflix'}]})).services[0].name, 'Netflix');
-  assert.equal((await w.call('/tmdb/discover/movie?page=1')).total_results, 900);
-  assert.equal((await w.call('/tmdb/account')).status, 404);
+  assert.ok((await w.call('/tmdb/watch/providers/movie?watch_region=US')).results.length);
+  for (const route of ['/tmdb/account', '/tmdb/discover/movie', '/tmdb/movie/5001']) assert.equal((await w.call(route)).status, 404);
+});
+check('streaming: picks, and the library alone when TMDB can’t be used', {}, async w => {
+  await w.setUp(); const id = (await w.call('/status')).me.id;
+  await w.call('/settings/tmdb', {key: 'tmdb-key'}); await w.call('/settings/services', {region: 'US', services: [{id: 8, name: 'Netflix'}]});
+  for (let i = 0; i < 5; i++) {
+    const d = await pick(w.call, id, {source: 'streaming'});
+    assert.deepEqual([d.library, d.streaming, d.movie.services], [0, 900, ['Netflix']]);
+    assert.equal(d.movie.tmdb % 2, 1, 'never a rental'); assert.match(d.movie.link, /themoviedb/);
+  }
+  const both = await pick(w.call, id); assert.deepEqual([both.library, both.streaming], [620, 900]);
+  const only = await pick(w.call, id, {source: 'library'}); assert.deepEqual([only.library, only.streaming, only.movie.services], [620, null, null]);
+  const file = JSON.parse(w.file('settings.json'));
+  await w.down(); fs.writeFileSync(path.join(w.data, 'settings.json'), JSON.stringify({...file, tmdbKey: 'expired'})); await w.up();
+  const d = await pick(w.call, id);
+  assert.match(d.trouble, /didn’t accept the key/); assert.equal(d.movie.services, null); assert.ok(!JSON.stringify(d).includes('expired'));
 });
 check('trailers: the library first, then TMDB, and only ones that play', {}, async w => {
   await w.setUp();
