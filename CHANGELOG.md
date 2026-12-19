@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Vote on a movie together. Send one to someone you share with, and it goes back and forth until you've both said yes
 - Add a logo, shown on the sign-in page, in the browser tab and when the app is saved to a phone's home screen
 - Choose which streaming services to look on, from a menu in the sentence
 - Choose movies on the server instead of in the browser. It looks and works the same, opens faster with big libraries, and is the groundwork for voting and Home Assistant

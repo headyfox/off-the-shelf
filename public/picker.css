@@ -95,3 +95,17 @@ header{padding:26px clamp(16px,3vw,40px)}
 #share p{margin:0 0 20px}
 #share p.error:empty{margin:0}
 .share-buttons{display:flex;flex-wrap:wrap;gap:12px}
+
+/* voting */
+#votes{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:0 clamp(16px,3vw,40px)}
+.vote{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;max-width:100%;padding:6px 8px 6px 18px;border-radius:6px;background:#000}
+.vote p{margin:0;padding:8px 0;flex:1 1 auto;max-width:60ch;overflow-wrap:anywhere}
+.vote button{height:44px;padding:0 14px;border:0;border-radius:6px;background:none;color:#fff;text-decoration:underline;text-underline-offset:4px}
+.vote button.act{background:#fff;color:#111;font-weight:700;text-decoration:none}
+#ask{margin:0 0 14px;font-size:clamp(21px,2.4vw,30px);font-weight:700}
+.thumb{gap:10px;min-width:130px;justify-content:center}
+.thumb.down{background:rgb(0 0 0 / .35);color:#fff}
+.thumb.down svg{transform:rotate(180deg)}
+.voting #who,.voting #filters,.voting #pick,.voting #send,.voting #retry{display:none}
+#sendTo h2{margin-bottom:20px}
+#sendCancel{display:block;margin-top:12px}

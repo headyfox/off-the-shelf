@@ -213,3 +213,41 @@ check('choosing where to look, and remembering it', {}, async w => {
   await w.call('/settings/no-streaming', {}); await page.reload(); await ready(page);
   assert.equal(await page.locator('#places').isVisible(), false);
 });
+
+check('voting, from one screen to the other and back', {}, async w => {
+  await w.setUp(); const alexApi = await w.as('alex'); await w.call('/me', {share: true}); await alexApi('/me', {share: true});
+  const sam = await device(w), alex = await device(w, {viewport: {width: 390, height: 780}, hasTouch: true});
+  const now = page => page.evaluate(() => check()), voting = page => page.locator('body.voting #result:not(.changing) #yes:enabled').waitFor(), bar = (page, like) => page.locator('#votes .vote', {hasText: like}).waitFor();
+  await signIn(sam, 'sam'); await ready(sam); await signIn(alex, 'alex'); await ready(alex);
+  const first = await text(sam, '#title');
+  assert.equal(await text(sam, '#send'), 'Send to alex');
+  await sam.locator('#send').click(); await bar(sam, `Waiting for alex to vote on ${first}`); assert.equal(await text(sam, '#send'), 'Sent');
+
+  // alex already has the app open, so it's a note at the top. Opening it fresh shows the movie straight away
+  const hers = await text(alex, '#title');
+  await now(alex); await bar(alex, `sam wants to watch ${first}`); assert.equal(await alex.title(), '(1) Off the Shelf'); assert.equal(await text(alex, '#title'), hers);
+  await alex.reload(); await voting(alex);
+  assert.deepEqual([await text(alex, '#ask'), await text(alex, '#title')], ['sam wants to watch this', first]);
+  for (const id of ['#pick', '#filters', '#who', '#send', '#open']) assert.equal(await alex.locator(id).isVisible(), false, id);
+  assert.equal(await alex.evaluate(() => document.documentElement.scrollWidth), 390);
+
+  await alex.locator('#later').click(); await ready(alex); await bar(alex, 'sam wants to watch'); assert.ok(await alex.locator('#filters').isVisible());
+  await alex.reload(); await ready(alex); await bar(alex, 'sam wants to watch');         // Later is respected
+  await alex.getByRole('button', {name: 'Vote', exact: true}).click(); await voting(alex);
+  await alex.locator('#no').click(); await alex.locator('#ask', {hasText: 'How about this one?'}).waitFor(); await voting(alex);
+  await now(sam); await bar(sam, 'alex said no, and is choosing another movie');
+  const second = await text(alex, '#title'); assert.notEqual(second, first);
+  await alex.locator('#yes').click(); await bar(alex, `Waiting for sam to vote on ${second}`); await ready(alex);
+
+  await now(sam); await bar(sam, `alex wants to watch ${second}`); await sam.getByRole('button', {name: 'Vote', exact: true}).click(); await voting(sam);
+  await sam.locator('#yes').click(); await sam.locator('#ask', {hasText: 'You and alex both said yes'}).waitFor();
+  assert.equal(await text(sam, '#title'), second); assert.ok(await sam.locator('#open').isVisible()); assert.equal(await sam.locator('#yes').isVisible(), false);
+  await sam.locator('#later:enabled').click(); await ready(sam); assert.equal(await text(sam, '#title'), first, 'the picker is where it was'); await bar(sam, `Tonight: ${second}`);
+  await alex.reload(); await alex.locator('#ask', {hasText: 'You and sam both said yes'}).waitFor(); await alex.locator('#later:enabled').click(); await ready(alex);
+  await alex.getByRole('button', {name: 'Clear'}).click(); await alex.locator('#votes .vote').waitFor({state: 'detached'}); assert.equal(await alex.title(), 'Off the Shelf');
+
+  // ending a vote while the other is looking at it
+  await sam.locator('#send').click(); await bar(sam, 'Waiting for alex'); await alex.reload(); await voting(alex);
+  await sam.getByRole('button', {name: 'End vote'}).click(); await sam.locator('#votes .vote').waitFor({state: 'detached'});
+  await alex.locator('#yes').click(); await bar(alex, 'The vote with sam has ended.'); await ready(alex);
+});

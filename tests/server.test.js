@@ -99,11 +99,11 @@ check('nothing is given away before signing in', {}, async w => {
   const out = {'X-Session': ''}, s = await w.call('/status', null, out);
   assert.deepEqual(s, {ready: true, signedIn: false, label: 'Jellyfin', type: 'jellyfin', needsHttps: false, status: 200});
   for (const session of ['', 'x', w.session.slice(1), '__proto__', 'constructor'])
-    for (const route of ['/options?who=' + id, `/poster/${id}/1`, `/backdrop/${id}/1`, '/trailer?ids=lib00000004', '/tmdb/discover/movie', '/nope']) {
+    for (const route of ['/votes', '/options?who=' + id, `/poster/${id}/1`, `/backdrop/${id}/1`, '/trailer?ids=lib00000004', '/tmdb/discover/movie', '/nope']) {
       const d = await w.call(route, null, {'X-Session': session});
       assert.equal(d.status, 401, route); assert.equal(d.login, true);
     }
-  for (const route of ['/me', '/pick', '/logout', '/settings/tmdb', '/settings/services', '/settings/no-streaming', '/settings/address', '/settings/new-people', '/settings/remove', '/settings/sign-out-all'])
+  for (const route of ['/me', '/pick', '/votes/send', '/votes/answer', '/votes/end', '/logout', '/settings/tmdb', '/settings/services', '/settings/no-streaming', '/settings/address', '/settings/new-people', '/settings/remove', '/settings/sign-out-all'])
     assert.equal((await w.call(route, {}, out)).status, 401, route);
   for (const route of ['/setup/server', '/setup/account', '/setup/plex/start', '/setup/plex/check', '/setup/plex/connect'])
     for (const h of [out, {}]) assert.equal((await w.call(route, {type: 'jellyfin', server: w.at.emby}, h)).status, 403, 'setup is closed: ' + route);
@@ -265,6 +265,78 @@ check('picking stops when the media server does, and says so', {}, async w => {
   for (const [t, x] of w.jellyfin.tokens) if (x.user === 'sam') w.jellyfin.tokens.delete(t);
   const d = await w.call('/options?who=' + id);
   assert.equal(d.status, 401); assert.equal(d.login, true);
+});
+
+/* ---------- voting ---------- */
+// sam and alex, sharing. sam sends a movie he picked. see: what each of them is told
+async function voteWorld(w){
+  await w.setUp(); const sam = w.call, alex = await w.as('alex');
+  await sam('/me', {share: true}); await alex('/me', {share: true});
+  const ids = {sam: (await sam('/status')).me.id, alex: (await alex('/status')).me.id}, see = async call => (await call('/votes')).votes;
+  const send = async filters => { const {movie} = await pick(sam, ids.sam, filters); return {movie, ...await sam('/votes/send', {to: ids.alex, movie: movie.id, filters})}; };
+  const answer = async (call, yes) => { const [v] = await see(call); return call('/votes/answer', {id: v.id, movie: v.movie.id, yes}); };
+  return {sam, alex, ids, see, send, answer};
+}
+check('voting: a yes to the first movie settles it', {}, async w => {
+  const {sam, alex, see, send, answer} = await voteWorld(w), {movie, votes} = await send({});
+  assert.deepEqual([votes[0].state, votes[0].with.name, votes[0].movie.id], ['theirs', 'alex', movie.id]);
+  const [v] = await see(alex); assert.deepEqual([v.state, v.wanted, v.with.name, v.movie.title], ['yours', true, 'sam', movie.title]);
+  assert.equal((await sam('/votes/answer', {id: v.id, movie: movie.id, yes: true})).status, 409, 'only the one whose turn it is');
+  assert.equal((await alex('/votes/answer', {id: v.id, movie: 'other', yes: true})).status, 409, 'only for the movie on screen');
+  assert.equal((await answer(alex, true)).votes[0].state, 'agreed');
+  await later(w);
+  assert.deepEqual([(await see(sam))[0].state, (await see(sam))[0].movie.id], ['agreed', movie.id], 'kept through a restart');
+  assert.deepEqual((await sam('/votes/end', {id: v.id})).votes, []);
+  assert.equal((await see(alex)).length, 1, 'clearing it only clears it for you'); await alex('/votes/end', {id: v.id}); assert.equal(w.file('votes.json').trim(), '[]');
+});
+check('voting: a no brings another movie, and the one they like goes back', {}, async w => {
+  const {sam, alex, see, send, answer} = await voteWorld(w), {movie} = await send({genre: 'Comedy', unwatched: true}), seen = [movie.id];
+  for (let i = 0; i < 6; i++) {
+    const [v] = (await answer(alex, false)).votes;
+    assert.deepEqual([v.state, v.wanted, v.movie.watched], ['yours', false, false]); assert.ok(!seen.includes(v.movie.id)); seen.push(v.movie.id);
+    const [s] = await see(sam); assert.deepEqual([s.state, s.movie], ['theirs', null], 'sam isn’t shown what alex is going through');
+  }
+  assert.equal((await answer(alex, true)).votes[0].state, 'theirs');
+  const [s] = await see(sam); assert.deepEqual([s.state, s.wanted, s.movie.id], ['yours', true, seen.at(-1)]);
+  const [mine] = (await answer(sam, false)).votes; assert.equal(mine.state, 'yours'); assert.ok(!seen.includes(mine.movie.id));
+  await answer(sam, true); assert.equal((await see(alex))[0].wanted, true);
+  assert.equal((await answer(alex, true)).votes[0].state, 'agreed'); assert.equal((await see(sam))[0].movie.id, mine.movie.id);
+});
+check('voting: runs out, ends, and is replaced', {count: 3}, async w => {
+  const {sam, alex, ids, see, send, answer} = await voteWorld(w);
+  await send({}); await answer(alex, false); await answer(alex, false);
+  assert.deepEqual([(await answer(alex, false)).votes[0].state, (await see(sam))[0].state], ['none', 'none']);
+  await send({}); assert.equal((await see(alex)).length, 1, 'a new one replaces the old one'); const [v] = await see(alex); assert.equal(v.state, 'yours');
+  await alex('/votes/end', {id: v.id}); assert.deepEqual(await see(sam), []);
+  const gone = await alex('/votes/answer', {id: v.id, movie: v.movie.id, yes: true}); assert.deepEqual([gone.status, gone.over], [404, true]);
+  assert.equal((await sam('/votes/send', {to: ids.alex, movie: 'nope'})).status, 404); assert.equal((await sam('/votes/send', {to: ids.sam, movie: v.movie.id})).status, 404);
+  await send({}); await w.down();
+  fs.writeFileSync(path.join(w.data, 'votes.json'), JSON.stringify(JSON.parse(w.file('votes.json')).map(x => ({...x, until: Date.now() - 1})))); await w.up();
+  assert.deepEqual(await see(alex), [], 'last night’s vote is gone');
+});
+check('voting: only between people who both share, and only they can see it', {}, async w => {
+  const {sam, alex, ids, see, send} = await voteWorld(w), kim = await w.as('kim'), k = (await kim('/status')).me.id;
+  assert.equal((await sam('/votes/send', {to: k, movie: (await pick(sam, ids.sam)).movie.id})).status, 404, 'kim hasn’t agreed');
+  await send({}); await kim('/me', {share: true});
+  const [v] = await see(alex); assert.deepEqual(await see(kim), []);
+  for (const route of ['/votes/answer', '/votes/end']) assert.equal((await kim(route, {id: v.id, movie: v.movie.id, yes: true})).status, 404);
+  await sam('/me', {share: false}); assert.deepEqual(await see(alex), [], 'ends when someone stops sharing');
+});
+check('voting: streaming movies, and nothing is lost when TMDB is down', {}, async w => {
+  const {sam, alex, ids, see, answer} = await voteWorld(w), where = ['8'];
+  await sam('/settings/tmdb', {key: 'tmdb-key'}); await sam('/settings/services', {region: 'US', services: [{id: 8, name: 'Netflix'}]});
+  const {movie} = await pick(sam, ids.sam, {where}); await sam('/votes/send', {to: ids.alex, movie: movie.id, filters: {where}});
+  const [v] = await see(alex); assert.deepEqual(v.movie, movie, 'the same movie, looked up again');
+  assert.equal((await sam('/votes/send', {to: ids.alex, movie: 'tmdb-5002', filters: {where}})).status, 404, 'a rental can’t be sent');
+  const [next] = (await answer(alex, false)).votes; assert.deepEqual(next.movie.services, ['Netflix']); assert.notEqual(next.movie.id, movie.id);
+  const file = JSON.parse(w.file('settings.json'));
+  await w.down(); fs.writeFileSync(path.join(w.data, 'settings.json'), JSON.stringify({...file, tmdbKey: 'expired'})); await w.up();
+  assert.match((await answer(alex, false)).error, /didn’t accept the key/); assert.equal((await see(alex))[0].movie.id, next.movie.id, 'still there to answer');
+});
+check('voting: two answers at once count as one', {}, async w => {
+  const {alex, see, send} = await voteWorld(w); await send({});
+  const [v] = await see(alex), body = {id: v.id, movie: v.movie.id, yes: false}, all = await Promise.all([1, 2, 3].map(() => alex('/votes/answer', body)));
+  assert.deepEqual(all.map(r => r.status).sort(), [200, 409, 409]);
 });
 
 check('names', {}, async w => {

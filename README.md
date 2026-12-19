@@ -8,6 +8,7 @@ Can't decide what to watch? Off the Shelf picks a random movie from your Jellyfi
 - **Say what you want in a sentence:** genre, length, decade, and whether you've seen it.
 - **Sign in with the account you already have.** Your profile and watch history come with it.
 - **Pick together.** Find something nobody has seen yet.
+- **Vote on it.** Send a movie to someone, and it goes back and forth until you both say yes.
 - **Streaming services** such as Netflix and Hulu, by country. This part is optional.
 - **Trailers** open in a window inside the picker, when there's one on YouTube.
 
