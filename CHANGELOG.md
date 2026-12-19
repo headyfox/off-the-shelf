@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keys for other apps, such as Home Assistant, to pick movies and vote as you
+- Failed sign-ins are listed in Settings for administrators, and in the container's log
+- A more locked-down container. To get all of it, copy the new lines from the README into your `docker-compose.yml`
 - Install Off the Shelf on phones and computers like an app, with notifications when it's your turn to vote. This needs an https address
 - Vote on a movie together. Send one to someone you share with, and it goes back and forth until you've both said yes
 - Add a logo, shown on the sign-in page, in the browser tab and when the app is saved to a phone's home screen

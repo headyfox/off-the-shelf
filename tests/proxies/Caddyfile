@@ -1,0 +1,8 @@
+movies.example.com {
+	tls internal
+	reverse_proxy off-the-shelf:8095
+}
+# Caddy normally sends http visitors to https. Left open here to check that the app refuses them
+http://movies.example.com {
+	reverse_proxy off-the-shelf:8095
+}

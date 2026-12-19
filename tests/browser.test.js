@@ -300,3 +300,15 @@ check('an iPhone is told how to add the app first', {}, async w => {
   await signIn(page, 'sam'); await ready(page); assert.equal(await page.locator('#votes .vote').count(), 0, 'nobody to vote with, so nothing is offered');
   await page.goto(w.url + '/settings#device'); await page.locator('#deviceText', {hasText: 'Add to Home Screen'}).waitFor(); assert.equal(await page.locator('#notifyOn').isVisible(), false);
 });
+
+check('keys for other apps, and failed sign-ins', {}, async w => {
+  await w.setUp(); await w.call('/login', {user: 'sam', password: 'nope'}, {'X-Session': '', 'X-Forwarded-For': '203.0.113.9', 'X-Forwarded-Proto': 'https'});
+  const page = await device(w); await signIn(page, 'sam'); await ready(page); await page.goto(w.url + '/settings');
+  await page.locator('#failures', {hasText: 'from 203.0.113.9'}).waitFor(); assert.match(await text(page, '#failures'), /^Wrong password for sam\s+Once, /); assert.equal(await page.locator('#noFailures').isVisible(), false);
+  await page.locator('#keyForm [name=name]').fill('Home Assistant'); await page.locator('#keyForm .main-btn').click(); await page.locator('#newKey').waitFor();
+  const key = await page.locator('#newKeyText').inputValue(), works = async () => (await w.call('/votes', null, {'X-Session': '', Authorization: 'Bearer ' + key})).status;
+  assert.equal(await works(), 200); await page.locator('#copyKey').click(); await page.locator('#copyKey', {hasText: 'Copied'}).waitFor();
+  await page.locator('#keyDone').click(); assert.equal(await page.locator('#newKeyText').inputValue(), ''); assert.ok(await page.locator('#keyForm').isVisible());
+  await page.locator('#keys').getByRole('button', {name: 'Cancel'}).click(); assert.equal(await works(), 200, 'asks first');
+  await page.locator('#keys').getByRole('button', {name: 'Yes, cancel Home Assistant'}).click(); await page.locator('#keys li').waitFor({state: 'detached'}); assert.equal(await works(), 401);
+});

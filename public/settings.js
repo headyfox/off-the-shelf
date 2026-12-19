@@ -1,4 +1,10 @@
 let app, shownPeople;
+const when = t => new Date(t).toLocaleString(undefined, {dateStyle: 'medium', timeStyle: 'short'});
+function row(title, small, ...more){
+  const li = document.createElement('li'), box = document.createElement('div'), a = document.createElement('strong'), b = document.createElement('small');
+  a.textContent = title; b.textContent = small; box.append(a, b); li.append(box, ...more);
+  return li;
+}
 const problem = text => $('problem').textContent = text;
 // Saves a change, shows the result, and puts things back if it didn't work.
 async function change(path, body){
@@ -22,16 +28,16 @@ function show(){
   $('version').textContent = 'Version ' + app.version;
   $('admin').hidden = !me.admin;
   $('all').hidden = false;
+  $('keys').replaceChildren(...app.keys.map(k => row(k.name, `Made ${when(k.created)}, ${k.used ? 'last used ' + when(k.used) : 'not used yet'}`, confirmButton('Cancel', `Yes, cancel ${k.name}`, () => change('/keys/cancel', {id: k.id})))));
   if (!me.admin) return;
+  $('noFailures').hidden = app.failures.length > 0;
+  $('failures').replaceChildren(...app.failures.map(f => row(f.what[0].toUpperCase() + f.what.slice(1), `${f.count > 1 ? f.count + ' times, last' : 'Once,'} ${when(f.at)}, from ${f.from}`)));
   $('serverName').textContent = app.serverName;
   $('allowNew').checked = app.allowNew;
   // left alone when nothing changed, so saving something else doesn't undo a half-answered Remove
   const people = JSON.stringify([app.people, me.id]);
   if (people !== shownPeople) $('people').replaceChildren(...app.people.map(p => {
-    const li = document.createElement('li'), box = document.createElement('div'), name = document.createElement('strong'), info = document.createElement('small');
-    name.textContent = p.name + (p.id === me.id ? ' (you)' : '');
-    info.textContent = [p.user, p.owner ? 'set this up' : p.admin ? 'administrator' : '', p.stale ? `signed out by ${app.label}` : p.devices === 1 ? '1 device' : `${p.devices} devices`].filter(Boolean).join(', ');
-    box.append(name, info); li.append(box);
+    const li = row(p.name + (p.id === me.id ? ' (you)' : ''), [p.user, p.owner ? 'set this up' : p.admin ? 'administrator' : '', p.stale ? `signed out by ${app.label}` : p.devices === 1 ? '1 device' : `${p.devices} devices`].filter(Boolean).join(', '));
     if (p.id !== me.id && !p.owner) li.append(confirmButton('Remove', `Yes, remove ${p.name}`, () => change('/settings/remove', {id: p.id})));
     return li;
   }));
@@ -42,6 +48,19 @@ function show(){
   f.server.value = app.server; f.link.value = app.link === app.server ? '' : app.link;
   f.link.placeholder = 'Same as above'; $('linkPart').hidden = app.type === 'plex';
 }
+
+/* ---------- keys for other apps ---------- */
+onSubmit($('keyForm'), async f => {
+  const d = await api('/keys/new', {name: f.name.value});
+  app.keys = d.keys; show(); f.name.value = '';
+  $('newKeyText').value = d.key; $('newKey').hidden = false; $('keyForm').hidden = true; $('newKeyText').select();
+});
+$('copyKey').onclick = async () => {
+  $('newKeyText').select();
+  const ok = await navigator.clipboard?.writeText($('newKeyText').value).then(() => true, () => false) || document.execCommand('copy');      // the old way, for http addresses
+  $('copyKey').textContent = ok ? 'Copied' : 'Select it and copy';
+};
+$('keyDone').onclick = () => { $('newKeyText').value = ''; $('newKey').hidden = true; $('keyForm').hidden = false; $('copyKey').textContent = 'Copy'; };
 
 /* ---------- this device ---------- */
 const DEVICE_TEXT = {
