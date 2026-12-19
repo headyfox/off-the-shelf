@@ -574,8 +574,8 @@ async function notifyTest(b, req, me){
   attempt([`notify ${me.id}`, 10, 10 * MINUTE]);
   const s = sessions[sessionKey(req)];
   if (!s.device) throw new Fail(409, 'Notifications are off on this device.');
-  const status = await notifyDevice(s, {title: 'Off the Shelf', body: 'Notifications are working on this device.', tag: 'test'});
-  if (!status) throw new Fail(502, 'The container couldn’t reach this device’s notification service. Check that it has internet access.');
+  const {host} = new URL(s.device.endpoint), status = await notifyDevice(s, {title: 'Off the Shelf', body: 'Notifications are working on this device.', tag: 'test'});
+  if (!status) throw new Fail(502, `The container couldn’t reach ${host}, which delivers this device’s notifications. If you use an ad blocker such as Pi-hole or AdGuard Home, allow that address. Otherwise, check that the container has internet access.`);
   if (status >= 400) throw new Fail(502, s.device ? `This device’s notification service answered with error ${status}. Try again in a minute.` : 'This device has stopped taking notifications. Turn them off here, then on again.');
   return {};
 }

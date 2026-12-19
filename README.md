@@ -101,6 +101,7 @@ Notifications go through Apple's, Google's, Mozilla's or Microsoft's service, de
 | Your media server's address changed and nobody can sign in | `docker exec off-the-shelf node server.js set-address http://NEW-ADDRESS:8096` |
 | You want to sign everyone out from the command line | `docker exec off-the-shelf node server.js sign-out-all` |
 | It asks for https at home | You're using an address that looks public. Use the local one, or set `ALLOW_HTTP: "true"` under `environment` |
+| Notifications don't arrive, and the test says an address can't be reached | An ad blocker such as Pi-hole or AdGuard Home may be blocking it. Allow the address it names: `fcm.googleapis.com` for Chrome and Android, `web.push.apple.com` for Apple, `*.notify.windows.com` for Edge, or `updates.push.services.mozilla.com` for Firefox |
 | You want to start over or switch servers | `docker compose down -v`, then start it again |
 
 After either command, run `docker restart off-the-shelf`.

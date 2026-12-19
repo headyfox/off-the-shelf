@@ -378,6 +378,11 @@ check('notifications: end with the session, when turned off, and when the phone 
   await alex('/notify/on', {device: phone}); await sam('/settings/remove', {id: (await alex('/status')).me.id}); assert.ok(!w.file('sessions.json').includes(phone.endpoint));
 });
 
+check('notifications: a blocked service is named, so it can be allowed', {env: {PUSH_URL: 'http://127.0.0.1:1/'}}, async w => {
+  await w.setUp(); await w.call('/notify/on', {device: {endpoint: 'http://127.0.0.1:1/x', keys: w.push.phone('sam').keys}});
+  const d = await w.call('/notify/test', {}); assert.equal(d.status, 502); assert.match(d.error, /couldn’t reach 127\.0\.0\.1:1.*Pi-hole/);
+});
+
 check('names', {}, async w => {
   await w.setUp(); const alex = await w.as('alex');
   assert.equal((await alex('/me', {name: '  Alex   P '})).me.name, 'Alex P');
