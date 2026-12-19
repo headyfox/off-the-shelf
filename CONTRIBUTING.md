@@ -24,6 +24,7 @@ This starts the app on port 8095 with made-up movies, and prints who you can sig
 - `public/index.*` is the picker's page, with voting in `public/votes.js`, and `signin.*`, `setup.*` and `settings.*` are what they sound like. `public/common.js` is shared.
 - Every server route is listed in one table with who may use it: anyone, first setup, a signed-in person, or an administrator.
 - `tests/mocks.js` holds the stand-in servers. `tests/proxies/check.sh` tries the container behind nginx and Caddy, and needs Docker.
+- `tests/install.sh` tries `install.sh` with real containers. It needs Docker too, and removes any container named `off-the-shelf`.
 - The app runs with Node's permission limits, set in the `Dockerfile`, so it can only open its own folder and `/data`. The tests use the same limits.
 
 Please keep the app free of runtime dependencies and build steps. Never send a token or key to the browser, and add a test for anything you change.

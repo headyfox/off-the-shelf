@@ -50,3 +50,9 @@ jobs:
           docker compose exec -T off-the-shelf sh -c '! touch /app/x 2>/dev/null && test "$(id -un)" = node && grep -q "^CapEff:.*0000000000000000$" /proc/self/status'
       - name: Works behind nginx and Caddy
         run: tests/proxies/check.sh
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: shellcheck install.sh tests/install.sh tests/proxies/check.sh
+      - run: tests/install.sh
