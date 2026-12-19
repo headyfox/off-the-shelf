@@ -28,6 +28,12 @@ const ready = page => page.locator('#result:not(.changing) #pick:enabled').waitF
 const pick = async page => { await ready(page); await page.locator('#pick').click(); await ready(page); };
 const signIn = async (page, user, password = 'correct') => { await page.locator('#password [name=user]').fill(user); await page.locator('#password [name=password]').fill(password); await page.locator('#password .main-btn').click(); };
 const tab = (page, name) => page.locator('#who label', {hasText: name}).locator('input').check({force: true});
+// ticks only these in the menu of places to look
+const look = async (page, ...names) => {
+  await page.locator('#places').click(); await page.locator('#everywhere').check(); await page.locator('#everywhere').uncheck();
+  for (const name of names) await page.locator('#placesList label', {hasText: name}).locator('input').check();
+  await page.locator('#placesDone').click(); await ready(page);
+};
 const text = (page, selector) => page.locator(selector).innerText();
 // Answering "Pick together?" reloads the page. Waits for that, so the old page isn't mistaken for the new one.
 const share = async (page, yes) => {
@@ -72,16 +78,16 @@ check('set up, two people sign in, and they pick together', {}, async w => {
   await tab(sam, 'Together'); await ready(sam);
   assert.match(await text(sam, '#count'), /^207 in Jellyfin, about 900 streaming/);          // neither every 3rd nor every 2nd of 620
   assert.equal(await sam.locator('#seenChoice').evaluate(x => x.selectedOptions[0].text), 'neither of us has seen');
-  await sam.locator('#source').selectOption('library'); await ready(sam);
+  await look(sam, 'Jellyfin');
   for (let i = 0; i < 5; i++) { await pick(sam); assert.doesNotMatch(await text(sam, '#facts'), /watched/); }
   assert.ok(await sam.locator('#art img').last().evaluate(x => x.naturalWidth) > 0, 'artwork loads');
-  await sam.locator('#source').selectOption('streaming'); await ready(sam);
+  await look(sam, 'Netflix');
   for (let i = 0; i < 5; i++) {
     await pick(sam);
     assert.match(await text(sam, '#facts'), /on Netflix$/);
     assert.equal(/movie\/(\d+)/.exec(await sam.locator('#open').getAttribute('href'))[1] % 2, 1, 'never a rental');
   }
-  await sam.locator('#decade').selectOption('1920'); await sam.locator('#source').selectOption('library');
+  await look(sam, 'Jellyfin'); await sam.locator('#decade').selectOption('1920');
   await sam.locator('#count.error', {hasText: 'Loosen a filter'}).waitFor();
 });
 
@@ -172,4 +178,31 @@ check('quick filter changes end on the last one, and a lost connection says so a
   await page.unroute('**/api/pick'); await pick(page);
   assert.notEqual(await text(page, '#title'), before);
   assert.equal(await page.locator('#count.error').count(), 0);
+});
+
+check('choosing where to look, for this round only', {}, async w => {
+  await w.setUp(); await w.call('/settings/tmdb', {key: 'tmdb-key'}); await w.call('/settings/services', {region: 'US', services: [{id: 8, name: 'Netflix'}, {id: 15, name: 'Hulu'}, {id: 337, name: 'Disney Plus'}]});
+  const page = await device(w); await signIn(page, 'sam'); await ready(page);
+  const says = () => text(page, '#places'), menu = page.locator('#placesMenu');
+  let picks = 0; page.on('request', r => { if (r.url().endsWith('/api/pick')) picks++; });
+  assert.equal(await says(), 'Jellyfin or streaming');
+  await page.locator('#places').click();
+  assert.deepEqual((await text(page, '#placesList')).split('\n').map(x => x.trim()).filter(Boolean), ['Jellyfin', 'Netflix', 'Hulu', 'Disney Plus']);
+  assert.ok(await page.locator('#everywhere').isChecked());
+  await page.locator('#everywhere').uncheck(); assert.ok(await page.locator('#placesDone').isDisabled(), 'something has to be ticked');
+  await page.keyboard.press('Escape'); await menu.waitFor({state: 'hidden'});
+  assert.equal(await says(), 'Jellyfin or streaming'); assert.equal(picks, 0, 'nothing changed, so nothing is picked');
+  await look(page, 'Hulu');
+  assert.equal(await says(), 'Hulu'); assert.equal(picks, 1, 'one pick, however many ticks'); assert.match(await text(page, '#facts'), /on Hulu$/);
+  await look(page, 'Netflix', 'Hulu'); assert.equal(await says(), 'Netflix or Hulu');
+  await look(page, 'Jellyfin', 'Netflix', 'Hulu'); assert.equal(await says(), 'Jellyfin, Netflix or Hulu');
+  await look(page, 'Netflix', 'Hulu', 'Disney Plus'); assert.equal(await says(), 'streaming only');
+  await page.locator('#places').click(); await page.locator('#placesList input').nth(1).uncheck(); await page.mouse.click(1270, 400);
+  await menu.waitFor({state: 'hidden'}); await ready(page); assert.equal(await says(), 'Hulu or Disney Plus', 'a click outside closes it and counts');
+  await look(page, 'Jellyfin'); assert.equal(await says(), 'Jellyfin only');
+  await page.locator('#genre').selectOption('Comedy'); await ready(page); assert.match(await text(page, '#facts'), /on Jellyfin/, 'stays while other filters change');
+  await page.reload(); await ready(page);
+  assert.equal(await says(), 'Jellyfin or streaming'); assert.equal(await page.locator('#genre').inputValue(), 'Comedy', 'the other filters are remembered');
+  await w.call('/settings/no-streaming', {}); await page.reload(); await ready(page);
+  assert.equal(await page.locator('#places').isVisible(), false);
 });

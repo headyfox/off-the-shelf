@@ -19,9 +19,16 @@ test('filters', () => {
   const ids = f => list.filter(picker.matches(picker.cleanFilters(f))).map(m => m.id).join('');
   assert.equal(ids({}), '12345'); assert.equal(ids({genre: 'Horror'}), '3'); assert.equal(ids({decade: '1980'}), '3'); assert.equal(ids({unwatched: true}), '1235');
   assert.equal(ids({length: '90'}), '', 'unknown lengths don’t count as short'); assert.equal(ids({length: 120}), '1345');
-  for (const f of [null, 'x', [], {source: 'x', genre: {}, length: '-1', decade: 'x', unwatched: 'yes'}]) assert.deepEqual(picker.cleanFilters(f), {source: '', genre: '', length: 0, decade: 0, unwatched: false});
+  for (const f of [null, 'x', [], {where: 'x', genre: {}, length: '-1', decade: 'x', unwatched: 'yes'}]) assert.deepEqual(picker.cleanFilters(f), {where: null, genre: '', length: 0, decade: 0, unwatched: false});
   assert.deepEqual(picker.options(list, false), {genres: ['Comedy', 'Drama', 'Horror'], decades: [1990, 1980]});
   assert.ok(picker.options(list, true).genres.includes('Western'));
+});
+
+test('where to look', () => {
+  const streaming = {region: 'US', services: [{id: 8}, {id: 15}]}, at = where => { const p = picker.places(picker.cleanFilters({where}), streaming); return [p.library, p.streaming?.services.map(x => x.id).join()]; };
+  assert.deepEqual(at(undefined), [true, '8,15']); assert.deepEqual(at(['library']), [true, undefined]); assert.deepEqual(at(['15']), [false, '15']); assert.deepEqual(at(['library', 8]), [true, '8']);
+  for (const nothing of [[], ['999'], [null, {}]]) assert.deepEqual(at(nothing), [true, '8,15'], 'a service that’s gone can’t leave you with nothing');
+  assert.deepEqual(picker.places({where: ['8']}, null), {library: true, streaming: null});
 });
 
 test('nothing repeats until everything has come up, and never twice in a row', () => {
@@ -47,20 +54,20 @@ const fakeTmdb = (total, asked = []) => async (route, q) => {
 const stream = {region: 'US', services: [{id: 8, name: 'Netflix'}]};
 for (const total of [30, 900]) test(`streaming: ${total} to choose from, never a rental, a repeat or a library movie`, async () => {
   const p = picker(fakeTmdb(total)), filters = picker.cleanFilters({}), catalog = await p.catalog(filters, stream), seen = new Set(), got = [];
-  for (let i = 0; i < 14; i++) got.push((await p.choose({movies: [lib(1, {tmdb: '3'})], pool: [], catalog, filters, seen})).tmdb);
+  for (let i = 0; i < 14; i++) got.push((await p.choose({movies: [lib(1, {tmdb: '3'})], pool: [], both: true, catalog, filters, seen})).tmdb);
   assert.equal(new Set(got).size, 14); assert.ok(got.every(id => id % 2 === 1 && id !== '3'));
-  if (total === 30) assert.notEqual((await p.choose({movies: [lib(1, {tmdb: '3'})], pool: [], catalog, filters, seen})).tmdb, got.at(-1), 'starts over once all 14 have come up');
+  if (total === 30) assert.notEqual((await p.choose({movies: [lib(1, {tmdb: '3'})], pool: [], both: true, catalog, filters, seen})).tmdb, got.at(-1), 'starts over once all 14 have come up');
 });
 test('streaming: about half the picks when the library matches too, and what TMDB said is remembered', async () => {
   const asked = [], p = picker(fakeTmdb(900, asked)), filters = picker.cleanFilters({}), pool = Array.from({length: 2000}, (_, i) => lib('l' + i)), seen = new Set();
   let streamed = 0;
-  for (let i = 0; i < 400; i++) if ((await p.choose({movies: pool, pool, catalog: await p.catalog(filters, stream), filters, seen})).services) streamed++;
+  for (let i = 0; i < 400; i++) if ((await p.choose({movies: pool, pool, both: true, catalog: await p.catalog(filters, stream), filters, seen})).services) streamed++;
   assert.ok(streamed > 130 && streamed < 270, String(streamed));
   assert.ok(asked.filter(x => x === '/discover/movie').length <= 45);
 });
 test('streaming: nothing is marked as shown once nobody is waiting', async () => {
   const p = picker(fakeTmdb(30)), filters = picker.cleanFilters({}), catalog = await p.catalog(filters, stream), seen = new Set();
-  await p.choose({movies: [], pool: [], catalog, filters, seen, gone: () => true});
+  await p.choose({movies: [], pool: [], both: true, catalog, filters, seen, gone: () => true});
   assert.equal(seen.size, 0);
 });
 test('streaming: a genre TMDB doesn’t have matches nothing', async () => {

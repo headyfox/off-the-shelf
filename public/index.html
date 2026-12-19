@@ -30,10 +30,14 @@
     <button class="big line" id="retry" hidden>Try again</button>
     <p id="filters" hidden><span id="lead">Show me</span> <select id="genre" aria-label="Genre"></select>, <select id="length" aria-label="Length">
         <option value="">any length</option><option value="90">under 1h 30m</option><option value="120">under 2 hours</option><option value="150">under 2h 30m</option></select>,
-      from <select id="decade" aria-label="Decade"></select><span id="sourcePart" hidden>, on <select id="source" aria-label="Where to choose from">
-        <option value="" id="both"></option><option value="library" id="only"></option><option value="streaming">streaming only</option></select></span>,
+      from <select id="decade" aria-label="Decade"></select><span id="sourcePart" hidden>, on <button type="button" id="places" aria-haspopup="dialog" aria-expanded="false" aria-controls="placesMenu"></button></span>,
       that <select id="seenChoice" aria-label="Watched or not"><option value="1"></option><option value=""></option></select>.</p>
     <input type="checkbox" id="unwatched" hidden>
+    <div id="placesMenu" role="dialog" aria-label="Where to look this time" hidden>
+      <label class="all"><input type="checkbox" id="everywhere"> Everything</label>
+      <div id="placesList"></div>
+      <button type="button" id="placesDone">Done</button>
+    </div>
   </div>
   <p id="credit" hidden><a href="https://www.themoviedb.org" target="_blank" rel="noopener"><img src="/tmdb.svg" alt="TMDB" width="50" height="36"></a><span>Streaming availability from JustWatch. Movie details from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.</span></p>
 </main>
