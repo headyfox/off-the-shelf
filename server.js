@@ -9,6 +9,7 @@ const {Readable} = require('node:stream');
 const {pipeline} = require('node:stream/promises');
 const picker = require('./picker.js');
 const voting = require('./votes.js');
+const push = require('./push.js');
 
 const PORT = +(process.env.PORT || 8095);
 const DATA = process.env.DATA_DIR || '/data';
@@ -16,6 +17,7 @@ const ALLOW_HTTP = /^(1|true|yes)$/i.test(process.env.ALLOW_HTTP || '');
 const TMDB = process.env.TMDB_URL || 'https://api.themoviedb.org/3';
 const PLEX_TV = process.env.PLEX_TV_URL || 'https://plex.tv/api/v2';
 const YOUTUBE = process.env.YOUTUBE_URL || 'https://www.youtube.com';
+const PUSH = process.env.PUSH_URL || '';          // only for the tests
 const VERSION = require('./package.json').version;
 const PUBLIC = path.join(__dirname, 'public');
 const MINUTE = 60e3, DAY = 864e5;
@@ -191,7 +193,7 @@ async function status(req){
   const me = sessionPerson(req), base = {ready: ready(), signedIn: false, label: serverLabel(), type: settings.server?.type, needsHttps: origin(req).needsHttps};
   if (!ready() || !me || !await stillWelcome(me)) return base;
   const now = person(me.id);
-  return {...base, signedIn: true, ...details(now)};
+  return {...base, signedIn: true, ...details(now), notifyKey: notifyKeys().public, notify: !!sessions[sessionKey(req)]?.device};
 }
 function details(me){
   const s = settings.server, d = {
@@ -546,9 +548,41 @@ async function picture(kind, who, id, me, res){
   await pipeline(Readable.fromWeb(r.body), res);
 }
 
+/* ---------- notifications ---------- */
+// A device is kept with its session, so signing out, or being removed, ends its notifications too.
+function notifyKeys(){ if (!settings.notifyKeys) save({notifyKeys: push.newKeys()}); return settings.notifyKeys; }
+function notifyOn({device}, req){
+  const d = push.cleanDevice(device, PUSH);
+  if (!d) throw new Fail(400, 'This browser’s notification service isn’t one this app knows.');
+  for (const s of Object.values(sessions)) if (s.device?.endpoint === d.endpoint) delete s.device;
+  sessions[sessionKey(req)].device = d;
+  saveSessions();
+  return {};
+}
+function notifyOff(b, req){ delete sessions[sessionKey(req)].device; saveSessions(); return {}; }
+async function notifyDevice(session, message){
+  const {device} = session;
+  try {
+    const status = await push.send(device, message, notifyKeys(), message.tag.replace(/-/g, '').slice(0, 32));
+    if ((status === 404 || status === 410) && session.device === device) { delete session.device; saveSessions(); }
+    if (status >= 400) console.error(`A notification was refused by ${new URL(device.endpoint).host} with status ${status}.`);
+    return status;
+  } catch (err) { console.error(`Couldn’t reach ${new URL(device.endpoint).host} to send a notification: ${err.cause?.code || err.name}`); return 0; }
+}
+function notify(id, message){ for (const s of Object.values(sessions)) if (s.person === id && s.device && s.expires > Date.now()) notifyDevice(s, message); }
+async function notifyTest(b, req, me){
+  attempt([`notify ${me.id}`, 10, 10 * MINUTE]);
+  const s = sessions[sessionKey(req)];
+  if (!s.device) throw new Fail(409, 'Notifications are off on this device.');
+  const status = await notifyDevice(s, {title: 'Off the Shelf', body: 'Notifications are working on this device.', tag: 'test'});
+  if (!status) throw new Fail(502, 'The container couldn’t reach this device’s notification service. Check that it has internet access.');
+  if (status >= 400) throw new Fail(502, s.device ? `This device’s notification service answered with error ${status}. Try again in a minute.` : 'This device has stopped taking notifications. Turn them off here, then on again.');
+  return {};
+}
+
 /* ---------- voting ---------- */
 const votes = voting({
-  saved: readFile('votes.json', []), save: list => { try { writeFile('votes.json', list); } catch {} }, visible, person, Fail,      // without the file, votes only last until a restart
+  saved: readFile('votes.json', []), save: list => { try { writeFile('votes.json', list); } catch {} }, visible, person, notify, Fail,      // without the file, votes only last until a restart
   async lookUp(me, them, id){
     const people = [me, them], on = /^tmdb-(\d{1,9})$/.exec(id), m = on ? streaming() && await onStreaming(on[1], streaming()) : (await moviesFor(me, people)).find(x => x.id === id);
     if (!m) return null;
@@ -698,6 +732,9 @@ const POST = {
   '/api/votes/send': ['person', sendMovie],
   '/api/votes/answer': ['person', votes.answer],
   '/api/votes/end': ['person', votes.end],
+  '/api/notify/on': ['person', notifyOn],
+  '/api/notify/off': ['person', notifyOff],
+  '/api/notify/test': ['person', notifyTest],
   '/api/settings/tmdb': ['admin', setTmdbKey],
   '/api/settings/services': ['admin', setServices],
   '/api/settings/no-streaming': ['admin', (b, req, me) => { save({tmdbKey: '', services: []}); return details(me); }],
@@ -708,8 +745,8 @@ const POST = {
 };
 
 const PAGES = {'/': 'index.html', '/signin': 'signin.html', '/setup': 'setup.html', '/settings': 'settings.html'};
-for (const f of ['style.css', 'picker.css', 'forms.css', 'common.js', 'index.js', 'votes.js', 'signin.js', 'setup.js', 'settings.js', 'tmdb.svg', 'logo.svg', 'icon.svg', 'touch-icon.png']) PAGES['/' + f] = f;
-const TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png'};
+for (const f of ['style.css', 'picker.css', 'forms.css', 'common.js', 'index.js', 'votes.js', 'device.js', 'sw.js', 'app.webmanifest', 'signin.js', 'setup.js', 'settings.js', 'tmdb.svg', 'logo.svg', 'icon.svg', 'touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-mask.png', 'badge.png']) PAGES['/' + f] = f;
+const TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json'};
 const PAGE_HEADERS = {
   'Cache-Control': 'no-cache', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
   // framing is allowed on purpose, so the picker can sit in a Home Assistant dashboard

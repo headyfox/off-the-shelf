@@ -83,6 +83,17 @@ What the app does to protect itself:
 
 This hasn't had an independent security review. If you only want it for your own household, a VPN such as Tailscale is safer than putting it on the internet.
 
+## On your phone
+
+Off the Shelf can be installed like an app, and can send a notification when someone wants your vote. Both need an https address, such as one from the section above. To use it away from home, that address has to work from the internet.
+
+- **iPhone or iPad** (iOS 16.4 or newer): open the address in Safari, tap **Share**, then **Add to Home Screen**. Open it from the new icon and sign in there, because it's kept apart from Safari.
+- **Android:** open the address in Chrome, then choose **Install app** or **Add to Home screen** from the menu.
+
+Then turn on notifications in Settings, under **This device**, and press **Send a test**.
+
+Notifications go through Apple's, Google's, Mozilla's or Microsoft's service, depending on the browser, so the container needs to be able to reach it. For iPhones, that's `*.push.apple.com`. No developer account is needed.
+
 ## If something goes wrong
 
 | Problem | Try this |
@@ -105,7 +116,7 @@ Sign in to Plex from a normal browser, because the Home Assistant app may block 
 ## Privacy
 
 - Sign-in tokens and your TMDB key stay in the `/data` volume and are never sent to the browser. They aren't encrypted there, so treat that volume as private.
-- There is no tracking. The app talks only to your media server and, if you use them, plex.tv, TMDB and YouTube. It asks YouTube whether a trailer can be played, and your browser loads the player only when you press Trailer. Streaming logos and artwork load from TMDB's image server.
+- There is no tracking. The app talks only to your media server and, if you use them, plex.tv, TMDB, YouTube and your browser's notification service. Notifications are encrypted, so that service can't read them. It asks YouTube whether a trailer can be played, and your browser loads the player only when you press Trailer. Streaming logos and artwork load from TMDB's image server.
 - To disconnect it, remove "Movie picker" from Devices in Jellyfin or Emby, or from Authorized Devices in Plex.
 
 ## Limits

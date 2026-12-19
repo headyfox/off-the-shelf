@@ -219,6 +219,7 @@ check('voting, from one screen to the other and back', {}, async w => {
   const sam = await device(w), alex = await device(w, {viewport: {width: 390, height: 780}, hasTouch: true});
   const now = page => page.evaluate(() => check()), voting = page => page.locator('body.voting #result:not(.changing) #yes:enabled').waitFor(), bar = (page, like) => page.locator('#votes .vote', {hasText: like}).waitFor();
   await signIn(sam, 'sam'); await ready(sam); await signIn(alex, 'alex'); await ready(alex);
+  for (const page of [sam, alex]) { await page.getByRole('button', {name: 'No thanks'}).click(); await page.locator('#votes .vote').waitFor({state: 'detached'}); }
   const first = await text(sam, '#title');
   assert.equal(await text(sam, '#send'), 'Send to alex');
   await sam.locator('#send').click(); await bar(sam, `Waiting for alex to vote on ${first}`); assert.equal(await text(sam, '#send'), 'Sent');
@@ -250,4 +251,50 @@ check('voting, from one screen to the other and back', {}, async w => {
   await sam.locator('#send').click(); await bar(sam, 'Waiting for alex'); await alex.reload(); await voting(alex);
   await sam.getByRole('button', {name: 'End vote'}).click(); await sam.locator('#votes .vote').waitFor({state: 'detached'});
   await alex.locator('#yes').click(); await bar(alex, 'The vote with sam has ended.'); await ready(alex);
+});
+
+check('the app can be installed, and tells a device when it’s their turn', {}, async w => {
+  await w.setUp(); const alexApi = await w.as('alex'); await w.call('/me', {share: true}); await alexApi('/me', {share: true});
+  const page = await device(w), context = page.context(); await context.grantPermissions(['notifications'], {origin: w.url});
+  // the browser's own notification service can't be used in a test, so the subscription is made up and messages are handed over directly
+  const phone = w.push.phone('alex');
+  await context.addInitScript(d => {
+    let sub = null; const made = {endpoint: d.endpoint, toJSON: () => d, unsubscribe: async () => { sub = null; return true; }};
+    PushManager.prototype.subscribe = async o => { if (o.applicationServerKey.length !== 65) throw new Error('key'); return sub = made; };
+    PushManager.prototype.getSubscription = async () => sub || (localStorage.getItem('shelf.notify') ?? '""') !== '""' ? made : null;
+  }, phone);
+  const cdp = await context.newCDPSession(page); let worker;
+  cdp.on('ServiceWorker.workerRegistrationUpdated', e => { worker = e.registrations.at(-1)?.registrationId || worker; }); await cdp.send('ServiceWorker.enable');
+  await signIn(page, 'alex'); await ready(page);
+
+  const manifest = await page.evaluate(async () => { const r = await fetch(document.querySelector('link[rel=manifest]').href); return [r.headers.get('content-type'), await r.json()]; });
+  assert.equal(manifest[0], 'application/manifest+json');
+  for (const i of manifest[1].icons) assert.equal((await page.request.get(`${w.url}/${i.src}`)).headers()['content-type'], 'image/png');
+  assert.deepEqual((await cdp.send('Page.getInstallabilityErrors')).installabilityErrors.map(e => e.errorId).filter(x => x !== 'in-incognito'), [], 'nothing but the test’s private window stops it');
+
+  await page.locator('#votes .vote', {hasText: 'Get a notification'}).getByRole('button', {name: 'Turn on'}).click(); await page.locator('#votes .vote').waitFor({state: 'detached'});
+  assert.equal((await alexApi('/status')).signedIn, true); await page.goto(w.url + '/settings'); await page.locator('#deviceText', {hasText: 'Notifications are on'}).waitFor();
+  await page.locator('#notifyTest').click(); for (let i = 0; i < 50 && !w.push.got.length; i++) await page.waitForTimeout(50); assert.equal(w.push.got[0].tag, 'test'); assert.equal(await text(page, '#deviceError'), '');
+  await page.goto(w.url); await ready(page);
+
+  const {me} = await w.call('/status'), {movie} = await w.call('/pick', {who: me.id}); await w.call('/votes/send', {to: (await alexApi('/status')).me.id, movie: movie.id});
+  for (let i = 0; i < 50 && w.push.got.length < 2; i++) await page.waitForTimeout(50);
+  const {to, ...data} = w.push.got[1]; assert.equal(to, 'alex');
+  await cdp.send('ServiceWorker.deliverPushMessage', {origin: w.url, registrationId: worker, data: JSON.stringify(data)});
+  await page.locator('#votes .vote', {hasText: `sam wants to watch ${movie.title}`}).waitFor();            // without waiting for the next look
+  const shown = await page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map(n => [n.title, n.body]));
+  assert.deepEqual(shown, [[`sam wants to watch ${movie.title}`, 'Open Off the Shelf to vote.']]);
+
+  // a container with another key at the same address
+  const same = await page.evaluate(() => [app.notifyKey, 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4'].map(k => device.sameKey({options: {applicationServerKey: Uint8Array.from(atob(app.notifyKey.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)).buffer}}, k)));
+  assert.deepEqual(same, [true, false]);
+
+  await page.goto(w.url + '/settings'); await page.locator('#notifyOff').click(); await page.locator('#notifyOn').waitFor(); assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('shelf.notify'))), '');
+});
+
+check('an iPhone is told how to add the app first', {}, async w => {
+  await w.setUp();
+  const page = await device(w, {userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1', viewport: {width: 390, height: 780}});
+  await signIn(page, 'sam'); await ready(page); assert.equal(await page.locator('#votes .vote').count(), 0, 'nobody to vote with, so nothing is offered');
+  await page.goto(w.url + '/settings#device'); await page.locator('#deviceText', {hasText: 'Add to Home Screen'}).waitFor(); assert.equal(await page.locator('#notifyOn').isVisible(), false);
 });

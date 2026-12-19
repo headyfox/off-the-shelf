@@ -20,7 +20,7 @@ This starts the app on port 8095 with made-up movies, and prints who you can sig
 
 - `server.js` serves the pages, keeps the settings, and makes every call to the media servers and TMDB.
 - `picker.js` chooses the movie: filters, even odds, no repeats, and what's on streaming.
-- `votes.js` holds the rules for voting.
+- `votes.js` holds the rules for voting, and `push.js` encrypts and sends notifications.
 - `public/index.*` is the picker's page, with voting in `public/votes.js`, and `signin.*`, `setup.*` and `settings.*` are what they sound like. `public/common.js` is shared.
 - Every server route is listed in one table with who may use it: anyone, first setup, a signed-in person, or an administrator.
 - `tests/mocks.js` holds the stand-in servers.

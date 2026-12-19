@@ -43,6 +43,36 @@ function show(){
   f.link.placeholder = 'Same as above'; $('linkPart').hidden = app.type === 'plex';
 }
 
+/* ---------- this device ---------- */
+const DEVICE_TEXT = {
+  on: 'Notifications are on. You’ll hear when someone sends you a movie, or says yes to yours.',
+  off: 'Get a notification when someone sends you a movie to vote on, or says yes to yours.',
+  blocked: 'Notifications are blocked for Off the Shelf. Allow them in this device’s settings, then reload this page.',
+  install: 'For notifications on an iPhone or iPad, tap Share, then Add to Home Screen. Open Off the Shelf from its new icon, sign in there, and come back to this page.',
+  insecure: 'Notifications and installing the app need a secure (https) address. If you have one for Off the Shelf, open it there.',
+  framed: 'To turn on notifications, open Off the Shelf in a window of its own.',
+  unsupported: 'This browser can’t show notifications from Off the Shelf.',
+};
+function showDevice(){
+  const s = device.state();
+  $('deviceText').textContent = DEVICE_TEXT[s];
+  $('notifyOn').hidden = s !== 'off'; $('notifyOff').hidden = $('notifyTest').hidden = s !== 'on';
+  $('install').hidden = !device.install;
+}
+async function deviceButton(b, busy, work){
+  const label = b.textContent;
+  $('deviceError').textContent = ''; b.disabled = true; b.textContent = busy;
+  try { await work(); } catch (e) { $('deviceError').textContent = e.message; }
+  b.disabled = false; b.textContent = label;
+  showDevice();
+}
+$('notifyOn').onclick = () => deviceButton($('notifyOn'), 'Turning on…', () => device.turnOn(app.notifyKey));
+$('notifyOff').onclick = () => deviceButton($('notifyOff'), 'Turning off…', () => device.turnOff());
+$('notifyTest').onclick = () => deviceButton($('notifyTest'), 'Sending…', () => api('/notify/test', {}));
+$('install').onclick = async () => { const e = device.install; device.install = null; await e.prompt(); showDevice(); };
+addEventListener('installable', showDevice);
+device.start(m => { if (m === 'open') location.href = './'; });
+
 onSubmit($('nameForm'), async f => { app = {...app, ...await api('/me', {name: f.name.value})}; show(); });
 $('share').onchange = () => change('/me', {share: $('share').checked});
 $('allowNew').onchange = () => change('/settings/new-people', {allow: $('allowNew').checked});
@@ -53,5 +83,7 @@ onSubmit($('addressForm'), async f => { app = {...app, ...await api('/settings/a
 api('/status').then(s => {
   if (!s.ready) return location.replace('setup');
   if (!s.signedIn) return toSignIn();
-  app = s; show();
+  app = s; show(); showDevice();
+  if (location.hash === '#device') $('device').scrollIntoView();
+  device.keepOn(app).catch(() => {});
 }).catch(e => problem(e.message));
