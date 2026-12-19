@@ -16,14 +16,19 @@
     <fieldset id="who" aria-label="Who’s watching" hidden></fieldset>
     <nav><a class="pill" href="settings">Settings</a></nav>
   </header>
+  <div id="votes" role="status"></div>
   <div class="stage">
     <section id="result" hidden>
-      <div aria-live="polite"><h1 id="title"></h1><p id="facts"></p></div>
+      <div aria-live="polite"><p id="ask" hidden></p><h1 id="title"></h1><p id="facts"></p></div>
       <p id="overview"></p>
       <div class="actions">
         <button class="big" id="pick" disabled>Pick something else</button>
+        <button class="big thumb" id="yes" hidden><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M2 10h5v11H3a1 1 0 0 1-1-1ZM9 10l3.6-7.4a1 1 0 0 1 1-.6A2.6 2.6 0 0 1 16 4.6V9h4.6a2 2 0 0 1 2 2.4l-1.6 8a2 2 0 0 1-2 1.6H9Z"/></svg> Yes</button>
+        <button class="big thumb down" id="no" hidden><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M2 10h5v11H3a1 1 0 0 1-1-1ZM9 10l3.6-7.4a1 1 0 0 1 1-.6A2.6 2.6 0 0 1 16 4.6V9h4.6a2 2 0 0 1 2 2.4l-1.6 8a2 2 0 0 1-2 1.6H9Z"/></svg> No</button>
         <a class="big line" id="open" target="_blank" rel="noopener"></a>
         <button class="big line" id="trailerButton" hidden>Trailer</button>
+        <button class="big line" id="send" hidden></button>
+        <button class="big line" id="later" hidden></button>
       </div>
     </section>
     <p id="count" role="status">Loading your movies…</p>
@@ -49,6 +54,12 @@
   <div class="share-buttons"><button class="big" id="shareYes">Yes, pick together</button><button class="big line" id="shareNo">No, just me</button></div>
 </dialog>
 
+<dialog id="sendTo" aria-labelledby="sendTitle">
+  <h2 id="sendTitle">Who should vote on it?</h2>
+  <div class="share-buttons" id="sendNames"></div>
+  <button class="quiet" id="sendCancel">Cancel</button>
+</dialog>
+
 <dialog id="trailer" aria-labelledby="trailerTitle">
   <div class="trailer-top"><h2 id="trailerTitle"></h2><button class="quiet" id="trailerClose">Close</button></div>
   <div id="player"></div>
@@ -56,5 +67,6 @@
 
 <script src="common.js"></script>
 <script src="index.js"></script>
+<script src="votes.js"></script>
 </body>
 </html>

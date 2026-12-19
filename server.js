@@ -8,6 +8,7 @@ const crypto = require('node:crypto');
 const {Readable} = require('node:stream');
 const {pipeline} = require('node:stream/promises');
 const picker = require('./picker.js');
+const voting = require('./votes.js');
 
 const PORT = +(process.env.PORT || 8095);
 const DATA = process.env.DATA_DIR || '/data';
@@ -485,33 +486,41 @@ async function moviesOf(p, me, fresh){
     throw new Fail(409, `${p.name} has been signed out of ${serverLabel()}. Reload the page to carry on without them.`);
   }
 }
-async function moviesFor(me, who, fresh){
+function peopleFor(me, who){
   shownKey(me, who);                           // refuses anyone this person can't see
-  const people = visible(me).filter(p => who === 'together' || p.id === who);
+  return visible(me).filter(p => who === 'together' || p.id === who);
+}
+async function moviesFor(me, people, fresh){
   return picker.combine(await Promise.all(people.map(async p => ({person: p, movies: await moviesOf(p, me, fresh)}))));
 }
 
 /* ---------- picking ---------- */
-const {catalog, choose} = picker((route, params) => tmdb(route, params));
+const {catalog, choose, onStreaming} = picker((route, params) => tmdb(route, params));
 const streaming = () => settings.tmdbKey && settings.services.length ? {region: settings.region, services: settings.services} : null;
 
 async function filterOptions(url, me){
-  return picker.options(await moviesFor(me, url.searchParams.get('who'), true), !!streaming());
+  return picker.options(await moviesFor(me, peopleFor(me, url.searchParams.get('who')), true), !!streaming());
 }
 
-// Answers with how many movies match and one of them: {library, streaming, empty, trouble, movie, problem}
-async function pick({who, filters}, req, me){
-  const key = shownKey(me, who), f = picker.cleanFilters(filters), {library: both, streaming: stream} = picker.places(f, streaming());
-  const movies = await moviesFor(me, who), pool = both ? movies.filter(picker.matches(f)) : [], gone = () => req.socket.destroyed;
+// Counts the movies that match and chooses one: {library, streaming, empty, trouble, movie, problem}
+// rejected: movies that can't come up, as {id, tmdb}.
+async function search({me, people, filters: f, seen, rejected = [], gone = () => false}){
+  const {library: both, streaming: stream} = picker.places(f, streaming()), ids = new Set(rejected.map(x => x.id)), not = new Set(rejected.map(x => x.tmdb).filter(Boolean));
+  const movies = await moviesFor(me, people), fits = picker.matches(f), pool = both ? movies.filter(m => fits(m) && !ids.has(m.id) && !not.has(m.tmdb)) : [];
   const known = fn => fn.catch(err => { if (!(err instanceof Fail)) console.error(err); return {failed: err instanceof Fail ? err.message : 'Something went wrong. Check the container’s log.'}; });
   const c = stream && await known(catalog(f, stream));
   const answer = {library: pool.length, streaming: stream ? c.total || 0 : null, empty: !movies.length, trouble: c?.failed || '', movie: null, problem: ''};
   if (gone() || !answer.library && !answer.streaming) return answer;
-  const m = await known(choose({movies, pool, both, catalog: c, filters: f, seen: shownTo(key), gone}).then(movie => ({movie})));
+  const m = await known(choose({movies, pool, both, not, catalog: c, filters: f, seen, gone}).then(movie => ({movie})));
   saveShown();
   if (m.failed) answer.problem = m.failed;
-  else if (m.movie) answer.movie = describe(m.movie, who === 'together' ? visible(me).length : 1);
-  else answer.problem = 'Nothing on your services matches. Loosen a filter.';
+  else if (m.movie) answer.movie = describe(m.movie, people.length);
+  return answer;
+}
+
+async function pick({who, filters}, req, me){
+  const people = peopleFor(me, who), answer = await search({me, people, filters: picker.cleanFilters(filters), seen: shownTo(shownKey(me, who)), gone: () => req.socket.destroyed});
+  if (!answer.movie && !answer.problem && (answer.library || answer.streaming)) answer.problem = 'Nothing on your services matches. Loosen a filter.';
   return answer;
 }
 
@@ -536,6 +545,22 @@ async function picture(kind, who, id, me, res){
   res.writeHead(200, {'Content-Type': type, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox'});
   await pipeline(Readable.fromWeb(r.body), res);
 }
+
+/* ---------- voting ---------- */
+const votes = voting({
+  saved: readFile('votes.json', []), save: list => { try { writeFile('votes.json', list); } catch {} }, visible, person, Fail,      // without the file, votes only last until a restart
+  async lookUp(me, them, id){
+    const people = [me, them], on = /^tmdb-(\d{1,9})$/.exec(id), m = on ? streaming() && await onStreaming(on[1], streaming()) : (await moviesFor(me, people)).find(x => x.id === id);
+    if (!m) return null;
+    shownTo('together').add(m.id); saveShown();
+    return describe(m, people.length);
+  },
+  async another(me, them, filters, rejected){
+    const {movie, problem, trouble} = await search({me, people: [me, them], filters, rejected, seen: shownTo('together')});
+    return {movie, problem: problem || trouble};
+  },
+});
+const sendMovie = (b, req, me) => votes.send({...b, filters: picker.cleanFilters(b.filters)}, req, me);
 
 /* ---------- TMDB ---------- */
 const TMDB_OPEN = /^\/watch\/providers\/(movie|regions)$/;      // what setup may ask for directly
@@ -670,6 +695,9 @@ const POST = {
   '/api/logout': ['person', (b, req) => { delete sessions[sessionKey(req)]; saveSessions(); return {}; }],
   '/api/me': ['person', updateMe],
   '/api/pick': ['person', pick],
+  '/api/votes/send': ['person', sendMovie],
+  '/api/votes/answer': ['person', votes.answer],
+  '/api/votes/end': ['person', votes.end],
   '/api/settings/tmdb': ['admin', setTmdbKey],
   '/api/settings/services': ['admin', setServices],
   '/api/settings/no-streaming': ['admin', (b, req, me) => { save({tmdbKey: '', services: []}); return details(me); }],
@@ -680,7 +708,7 @@ const POST = {
 };
 
 const PAGES = {'/': 'index.html', '/signin': 'signin.html', '/setup': 'setup.html', '/settings': 'settings.html'};
-for (const f of ['style.css', 'picker.css', 'forms.css', 'common.js', 'index.js', 'signin.js', 'setup.js', 'settings.js', 'tmdb.svg', 'logo.svg', 'icon.svg', 'touch-icon.png']) PAGES['/' + f] = f;
+for (const f of ['style.css', 'picker.css', 'forms.css', 'common.js', 'index.js', 'votes.js', 'signin.js', 'setup.js', 'settings.js', 'tmdb.svg', 'logo.svg', 'icon.svg', 'touch-icon.png']) PAGES['/' + f] = f;
 const TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png'};
 const PAGE_HEADERS = {
   'Cache-Control': 'no-cache', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
@@ -729,6 +757,7 @@ async function handle(req, res){
   if (p === '/api/status') return json(await status(req));
   if (!p.startsWith('/api/')) throw new Fail(404, 'Not found');
   const me = await need(req);                 // everything below needs a signed-in person
+  if (p === '/api/votes') return json(votes.list(me));
   if (p === '/api/options') return json(await filterOptions(url, me));
   const image = p.match(/^\/api\/(poster|backdrop)\/([0-9a-f-]{36})\/([0-9a-z-]{1,36})$/i);
   if (image) return picture(image[1], image[2], image[3], me, res);
@@ -741,7 +770,7 @@ const server = http.createServer((req, res) => handle(req, res).catch(err => {
   if (!(err instanceof Fail)) console.error(err);
   if (res.headersSent) return res.destroy();
   res.writeHead(err instanceof Fail ? err.status : 500, {'Content-Type': 'application/json', 'Cache-Control': 'no-store'});
-  res.end(JSON.stringify({error: err instanceof Fail ? err.message : 'Something went wrong. Check the container’s log.', login: err.login}));
+  res.end(JSON.stringify({error: err instanceof Fail ? err.message : 'Something went wrong. Check the container’s log.', login: err.login, over: err.over}));
 }));
 
 /* ---------- commands, for when nobody can sign in ---------- */

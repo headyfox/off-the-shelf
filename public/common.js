@@ -23,7 +23,7 @@ async function api(path, body, signal){
   catch { throw new Error('Can’t reach the Off the Shelf container. Check that it’s running.'); }
   const d = await r.json().catch(() => ({}));
   if (d.login) return toSignIn();
-  if (!r.ok) throw Object.assign(new Error(d.error || `Error ${r.status}`), {status: r.status});
+  if (!r.ok) throw Object.assign(new Error(d.error || `Error ${r.status}`), {status: r.status, over: d.over});
   return d;
 }
 

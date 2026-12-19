@@ -119,7 +119,7 @@ const tmdbServer = () => ({start: () => listen(({p, q, send}) => {
   }
   const i = +p.split('/')[2], m = movie(i);
   if (p.endsWith('/videos')) return send({results: i % 3 ? [{site: 'YouTube', type: 'Clip', key: 'a-clip-only'}] : [{site: 'Vimeo', type: 'Trailer', key: '123'}, {site: 'YouTube', type: 'Trailer', official: false, key: 'fan-trailer'}, {site: 'YouTube', type: 'Trailer', official: true, key: video('tmd', i)}]});
-  send({runtime: m.minutes, genres: [{name: m.genre}], release_dates: {results: []}, 'watch/providers': {results: {US: {link: `https://www.themoviedb.org/movie/${i}/watch?locale=US`, [i % 2 ? 'flatrate' : 'rent']: [{provider_id: 8, provider_name: 'Netflix'}, ...(i % 6 === 3 ? [{provider_id: 15, provider_name: 'Hulu'}] : [])]}}}});
+  send({id: i, title: m.title, release_date: `${m.year}-03-04`, overview: PLOT, poster_path: null, runtime: m.minutes, genres: [{name: m.genre}], release_dates: {results: []}, 'watch/providers': {results: {US: {link: `https://www.themoviedb.org/movie/${i}/watch?locale=US`, [i % 2 ? 'flatrate' : 'rent']: [{provider_id: 8, provider_name: 'Netflix'}, ...(i % 6 === 3 ? [{provider_id: 15, provider_name: 'Hulu'}] : [])]}}}});
 })});
 
 module.exports = {mediaServer, plexServer, tmdbServer, youtube, video, watched, title};

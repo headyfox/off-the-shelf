@@ -106,6 +106,7 @@ module.exports = tmdb => {
   // TMDB can match a movie that your service only rents, so check each pick before showing it.
   async function verify(m, {region, services}){
     const d = await ask('/movie/' + m.tmdb, {append_to_response: 'watch/providers,release_dates'});
+    m = {...fromTmdb({...d, id: m.tmdb}), ...m};
     const here = d['watch/providers']?.results?.[region] || {}, mine = new Set(services.map(x => x.id));
     const on = [...new Set(['flatrate', 'free', 'ads'].flatMap(k => here[k] || []).filter(x => mine.has(x.provider_id)).map(x => x.provider_name))];
     if (!on.length) return null;
@@ -145,17 +146,20 @@ module.exports = tmdb => {
   }
 
   // A coin flip between the library and streaming, then even odds within it.
-  // both: whether the library is being searched too, so its movies shouldn't also come up as streaming ones.
-  async function choose({movies, pool, both, catalog: c, filters, seen, gone = () => false}){
+  // both: whether the library is being searched too, so its movies shouldn't also come up as streaming ones. not: more TMDB ids to leave out.
+  async function choose({movies, pool, both, not = [], catalog: c, filters, seen, gone = () => false}){
     const library = pool.length > 0;
     if (c?.total && (!library || randomInt(2))) {
-      const skip = new Set(movies.filter(m => m.tmdb && (both || (filters.unwatched && m.watched))).map(m => m.tmdb));
+      const skip = new Set([...not, ...movies.filter(m => m.tmdb && (both || (filters.unwatched && m.watched))).map(m => m.tmdb)]);
       const m = await chooseStreaming(c, seen, skip, gone);
       if (m || !library) return m;
     }
     return library && !gone() ? chooseLibrary(pool, seen) : null;
   }
 
-  return {catalog, choose};
+  // One movie by its TMDB id, if it's on these services.
+  const onStreaming = (id, stream) => verify({tmdb: id}, stream);
+
+  return {catalog, choose, onStreaming};
 };
 Object.assign(module.exports, {fromLibrary, combine, cleanFilters, matches, places, options, chooseLibrary});

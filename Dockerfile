@@ -1,6 +1,6 @@
 FROM node:24-alpine
 WORKDIR /app
-COPY package.json server.js picker.js ./
+COPY package.json *.js ./
 COPY public ./public
 RUN mkdir /data && chown node:node /data
 VOLUME /data

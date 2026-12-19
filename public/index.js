@@ -11,7 +11,7 @@ function say(text, kind = ''){
   c.className = kind || 'idle';
 }
 
-let found = null, run = 0, who = null, waiting = null;      // found: how many movies match, and whether anything went wrong
+let found = null, run = 0, who = null, waiting = null, current = null;      // found: how many movies match, and whether anything went wrong. current: the movie on screen
 const libraryLabel = () => { const l = new Set((who === 'together' ? app.profiles : app.profiles.filter(p => p.id === who)).map(p => p.label)); return l.size === 1 ? [...l][0] : 'your libraries'; };
 
 async function start(){
@@ -36,7 +36,7 @@ async function start(){
     return label;
   }));
   if (app.askShare) $('share').showModal();
-  loadPerson();
+  if (!await startVotes()) loadPerson();       // a movie waiting for your vote comes first
 }
 
 // Asked once, when there's someone else to pick with. Settings can change it later.
@@ -54,7 +54,7 @@ async function loadPerson(){
   const id = ++run, w = who;                  // abandons any pick for the previous person
   waiting?.abort();
   $('retry').hidden = true; $('result').hidden = true; $('filters').hidden = true; $('pick').disabled = true;
-  found = null;
+  found = current = null;
   say('Loading movies…', 'busy');
   let choices;
   try { choices = await api('/options?who=' + w); } catch (err) { if (id === run) loadFailed(err); return; }
@@ -174,9 +174,8 @@ async function pickOne(changed){
     found = answer;
     if (changed) { showCount(); $('pick').disabled = true; }
     if (answer.movie) {
-      const art = await Promise.race([loadArt(answer.movie), new Promise(r => setTimeout(r, 4000, null))]);
-      if (id !== run) return;
-      show(answer.movie, art); findTrailer(answer.movie, id);
+      if (!await present(answer.movie, id)) return;
+      current = answer.movie; offerToSend();
     }
     problem = answer.problem;
   } catch (err) { problem = err.message; }
@@ -186,6 +185,14 @@ async function pickOne(changed){
   if (problem) { say(problem, 'error'); $('pick').disabled = false; $('retry').hidden = !$('result').hidden; }
 }
 $('pick').onclick = () => pickOne();
+
+// Shows a movie once its picture is ready. False if something else was asked for meanwhile.
+async function present(m, id){
+  const art = await Promise.race([loadArt(m), new Promise(r => setTimeout(r, 4000, null))]);
+  if (id !== run) return false;
+  show(m, art); findTrailer(m, id);
+  return true;
+}
 
 /* ---------- trailer ---------- */
 let trailerId = null;
@@ -249,11 +256,10 @@ function show(m, art){
   const min = m.minutes, h = Math.floor(min / 60), label = app.profiles[0].label, where = m.services ? m.services.join(' and ') : label;
   $('title').textContent = m.title; $('title').className = m.title.length > 26 ? 'long' : '';
   $('facts').textContent = [m.year, min && (h ? `${h}h ${min % 60}m` : `${min}m`), m.rating, m.from ? `on ${m.from}’s ${where}` : `on ${where}`,
-    m.watched && (who === 'together' ? 'watched by ' + m.seenBy.join(' and ') : 'watched before')].filter(Boolean).join(', ');
+    m.watched && (vote || who === 'together' ? 'watched by ' + m.seenBy.join(' and ') : 'watched before')].filter(Boolean).join(', ');
   $('overview').textContent = m.overview || 'No description available.';
   $('open').textContent = m.services ? 'Where to stream it' : `Open in ${label}`;
   $('open').href = m.link;
   $('result').hidden = false;
 }
 
-start();
