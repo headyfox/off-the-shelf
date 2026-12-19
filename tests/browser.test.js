@@ -6,7 +6,8 @@ const {world} = require('./app.js');
 const {title} = require('./mocks.js');
 
 let browser;
-before(async () => { browser = await chromium.launch({executablePath: process.env.CHROME_PATH || undefined}); });
+// the full browser, because the cut-down one Playwright normally uses can't show notifications
+before(async () => { browser = await chromium.launch(process.env.CHROME_PATH ? {executablePath: process.env.CHROME_PATH} : {channel: 'chromium'}); });
 after(() => browser.close());
 
 const problems = [];
@@ -80,6 +81,7 @@ check('set up, two people sign in, and they pick together', {}, async w => {
   assert.equal(await sam.locator('#seenChoice').evaluate(x => x.selectedOptions[0].text), 'neither of us has seen');
   await look(sam, 'Jellyfin');
   for (let i = 0; i < 5; i++) { await pick(sam); assert.doesNotMatch(await text(sam, '#facts'), /watched/); }
+  await sam.waitForTimeout(700); while (!await sam.locator('#art img').count()) { await pick(sam); await sam.waitForTimeout(700); }      // one in 77 has no pictures
   assert.ok(await sam.locator('#art img').last().evaluate(x => x.naturalWidth) > 0, 'artwork loads');
   await look(sam, 'Netflix');
   for (let i = 0; i < 5; i++) {
