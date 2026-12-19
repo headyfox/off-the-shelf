@@ -31,14 +31,32 @@
       <div class="actions-row"><button class="main-btn" type="button" id="notifyOn" hidden>Turn on notifications</button><button class="main-btn" type="button" id="notifyTest" hidden>Send a test</button>
         <button class="quiet" type="button" id="notifyOff" hidden>Turn off</button><button class="quiet" type="button" id="install" hidden>Install the app</button></div>
     </section>
+    <section class="card" id="keysCard">
+      <h2>Other apps</h2>
+      <p>A key lets another app, such as Home Assistant, pick movies and vote as you. It can’t change any settings.</p>
+      <ul class="rows" id="keys"></ul>
+      <div id="newKey" hidden><label>Your new key <input id="newKeyText" readonly autocomplete="off" spellcheck="false"></label>
+        <p class="hint">Copy it now. It won’t be shown again, and anyone who has it can use the picker as you.</p>
+        <div class="actions-row"><button class="main-btn" type="button" id="copyKey">Copy</button><button class="quiet" type="button" id="keyDone">Done</button></div></div>
+      <form id="keyForm"><label>What is it for? <input name="name" maxlength="30" autocomplete="off" placeholder="Home Assistant" required></label>
+        <p class="error" role="alert"></p>
+        <button class="main-btn">Create a key</button></form>
+    </section>
     <div id="admin" hidden>
       <section class="card">
         <h2>People</h2>
         <p>Anyone with a <span class="kind"></span> account on <span id="serverName"></span> gets a profile when they first sign in.</p>
         <label class="check"><input type="checkbox" id="allowNew"> Let new people sign in</label>
-        <ul id="people"></ul>
+        <ul class="rows" id="people"></ul>
         <p class="hint">To keep someone out for good, remove their access in <span class="kind"></span>, or stop new people signing in.</p>
         <button class="quiet" type="button" id="signOutAll">Sign out every device</button>
+        <p class="hint">This cancels everyone’s keys too.</p>
+      </section>
+      <section class="card">
+        <h2>Failed sign-ins</h2>
+        <p id="noFailures">None since the app last started.</p>
+        <ul class="rows" id="failures"></ul>
+        <p class="hint">A few from your own devices are usually just typos. Lots from addresses you don’t know mean someone is guessing. They’re slowed down automatically.</p>
       </section>
       <section class="card">
         <h2>Streaming</h2>

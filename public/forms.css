@@ -24,11 +24,11 @@
 .kinds span{display:block;text-align:center;padding:13px 8px;font-weight:700;border:2px solid var(--line);border-radius:4px}
 .kinds input:checked+span{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .kinds input:focus-visible+span{outline:3px solid var(--focus);outline-offset:3px}
-#people{list-style:none;margin:22px 0 14px;padding:0}
-#people li{display:flex;flex-wrap:wrap;gap:0 18px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);margin:0}
-#people div{flex:1;min-width:190px}
-#people strong{display:block;overflow-wrap:anywhere}
-#people small{color:var(--soft);font-size:15px}
+#people,.rows{list-style:none;margin:22px 0 14px;padding:0}
+.rows li{display:flex;flex-wrap:wrap;gap:0 18px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);margin:0}
+.rows div{flex:1;min-width:190px}
+.rows strong{display:block;overflow-wrap:anywhere}
+.rows small{color:var(--soft);font-size:15px}
 .step h2{font-size:26px;margin-top:34px}
 #version{margin-top:40px}
 .row{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center}

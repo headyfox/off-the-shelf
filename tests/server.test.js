@@ -103,7 +103,7 @@ check('nothing is given away before signing in', {}, async w => {
       const d = await w.call(route, null, {'X-Session': session});
       assert.equal(d.status, 401, route); assert.equal(d.login, true);
     }
-  for (const route of ['/me', '/pick', '/votes/send', '/votes/answer', '/votes/end', '/notify/on', '/notify/off', '/notify/test', '/logout', '/settings/tmdb', '/settings/services', '/settings/no-streaming', '/settings/address', '/settings/new-people', '/settings/remove', '/settings/sign-out-all'])
+  for (const route of ['/me', '/pick', '/votes/send', '/votes/answer', '/votes/end', '/notify/on', '/notify/off', '/notify/test', '/keys/new', '/keys/cancel', '/logout', '/settings/tmdb', '/settings/services', '/settings/no-streaming', '/settings/address', '/settings/new-people', '/settings/remove', '/settings/sign-out-all'])
     assert.equal((await w.call(route, {}, out)).status, 401, route);
   for (const route of ['/setup/server', '/setup/account', '/setup/plex/start', '/setup/plex/check', '/setup/plex/connect'])
     for (const h of [out, {}]) assert.equal((await w.call(route, {type: 'jellyfin', server: w.at.emby}, h)).status, 403, 'setup is closed: ' + route);
@@ -222,7 +222,7 @@ check('watch history is private until both people agree', {}, async w => {
   assert.deepEqual((await alex('/status')).profiles.map(p => p.name), ['alex'], 'nobody else has agreed yet');
   for (const route of [...peeks(ids.alex), '/options?who=together']) assert.equal((await kim(route)).status, 404, route);
   for (const route of peeks(ids.sam)) assert.equal((await alex(route)).status, 404, route);
-  for (const who of [ids.alex, 'together', undefined, '__proto__']) assert.equal((await kim('/pick', {who})).status, 404);
+  for (const who of [ids.alex, 'together', '', '__proto__']) assert.equal((await kim('/pick', {who})).status, 404);
   assert.equal((await alex('/pick', {who: ids.sam})).status, 404);
   await w.call('/me', {share: true}); await kim('/me', {share: false});
   assert.deepEqual((await alex('/status')).profiles.map(p => p.name), ['alex', 'sam']);
@@ -381,6 +381,57 @@ check('notifications: end with the session, when turned off, and when the phone 
 check('notifications: a blocked service is named, so it can be allowed', {env: {PUSH_URL: 'http://127.0.0.1:1/'}}, async w => {
   await w.setUp(); await w.call('/notify/on', {device: {endpoint: 'http://127.0.0.1:1/x', keys: w.push.phone('sam').keys}});
   const d = await w.call('/notify/test', {}); assert.equal(d.status, 502); assert.match(d.error, /couldn’t reach 127\.0\.0\.1:1.*Pi-hole/);
+});
+
+/* ---------- keys and the sign-in log ---------- */
+check('a key picks and votes as its owner, and nothing else', {}, async w => {
+  const {sam, alex, ids, see} = await voteWorld(w), {key, keys} = await sam('/keys/new', {name: 'Home Assistant'});
+  const bearer = k => (route, body, h) => w.call(route, body, {'X-Session': '', Authorization: 'Bearer ' + k, ...h}), ha = bearer(key);
+  assert.match(key, /^ots_[\w-]{43}$/); assert.deepEqual([keys.length, keys[0].name, keys[0].used], [1, 'Home Assistant', 0]);
+  assert.ok(!w.file('keys.json').includes(key)); assert.ok(!JSON.stringify(await sam('/status')).includes(key), 'shown only once');
+  const s = await ha('/status'); assert.deepEqual(s, {me: {id: ids.sam, name: 'sam'}, version: s.version, people: [{id: ids.sam, name: 'sam'}, {id: ids.alex, name: 'alex'}], together: true, streaming: [], status: 200});
+  const d = await pick(ha); assert.equal(d.library, 620); assert.equal((await ha('/options')).genres.length, 5); assert.equal((await pick(ha, 'together', {unwatched: true})).library, 207);
+  let p = d; while (!p.movie.poster) p = await pick(ha);
+  assert.equal((await fetch(`${w.url}/${p.movie.poster}`, {headers: {Authorization: 'Bearer ' + key}})).status, 200);
+  assert.equal((await ha('/votes/send', {to: ids.alex, movie: d.movie.id})).votes[0].state, 'theirs'); assert.equal((await see(alex))[0].movie.id, d.movie.id);
+  for (const route of ['/me', '/logout', '/keys/new', '/keys/cancel', '/notify/on', '/notify/off', '/notify/test', '/settings/tmdb', '/settings/services', '/settings/no-streaming', '/settings/address', '/settings/new-people', '/settings/remove', '/settings/sign-out-all'])
+    assert.equal((await ha(route, {name: 'x'})).status, 403, route);
+  assert.equal((await ha('/tmdb/watch/providers/regions')).status, 403);
+  assert.ok((await sam('/status')).keys[0].used > 0);
+  assert.equal((await ha('/votes', null, {'X-Forwarded-For': '203.0.113.9'})).status, 403, 'not without https from outside'); assert.equal((await ha('/votes', null, INTERNET)).status, 200);
+  for (const bad of ['ots_x', key + 'x', key.slice(0, -1)]) assert.equal((await bearer(bad)('/pick', {})).status, 401);
+  assert.equal((await bearer('ots_x')('/status', null, {'X-Session': w.session})).status, 401, 'a wrong key isn’t rescued by a session');
+  assert.equal((await w.call('/status', null, {Authorization: 'Basic abc'})).signedIn, true, 'other kinds of sign-in, such as a proxy’s, are ignored');
+});
+check('keys end when cancelled, with the person, and with signing everyone out', {}, async w => {
+  await w.setUp(); const alex = await w.as('alex'), id = (await alex('/status')).me.id;
+  const make = async (call, name) => { const {key, error} = await call('/keys/new', {name}); return Object.assign(() => w.call('/votes', null, {'X-Session': '', Authorization: 'Bearer ' + key}).then(r => r.status), {error}); };
+  const a = await make(alex, 'One'), s = await make(w.call, 'Two'); await later(w); assert.deepEqual([await a(), await s()], [200, 200]);
+  const [mine] = (await alex('/status')).keys; await w.call('/keys/cancel', {id: mine.id}); assert.equal(await a(), 200, 'only your own can be cancelled');
+  await alex('/logout', {}); assert.equal(await a(), 200, 'signing out of a browser leaves keys alone');
+  w.jellyfin.state.disabled.add('alex'); await later(w); assert.equal(await a(), 401, 'disabled in Jellyfin');
+  w.jellyfin.state.disabled.delete('alex'); const back = await w.as('alex'); assert.equal(await a(), 200);
+  await back('/keys/cancel', {id: mine.id}); assert.equal(await a(), 401);
+  const b = await make(back, 'Three'); await w.call('/settings/remove', {id}); assert.equal(await b(), 401);
+  for (let i = 0; i < 9; i++) await make(w.call, 'k' + i); assert.match((await make(w.call, 'too many')).error, /10 keys/); assert.match((await make(w.call, ' ')).error, /name/);
+  await w.call('/settings/sign-out-all', {}); assert.equal(await s(), 401);
+});
+check('failed sign-ins are listed for administrators, without giving away what was typed', {}, async w => {
+  await w.setUp(); const alex = await w.as('alex'), from = {'X-Session': '', ...INTERNET};
+  for (let i = 0; i < 12; i++) await w.call('/login', {user: 'SAM', password: 'guess' + i}, from);
+  await w.call('/login', {user: 'hunter2-my-password', password: ''}, from);
+  await w.call('/votes', null, {...from, Authorization: 'Bearer ots_wrong', 'X-Forwarded-For': '203.0.113.50'});
+  const {failures} = await w.call('/status');
+  assert.deepEqual(failures.map(f => [f.from, f.what, f.count]).sort((a, b) => a[2] - b[2] || (a[1] < b[1] ? -1 : 1)), [['203.0.113.50', 'a key that doesn’t work', 1], ['203.0.113.9', 'too many tries for an account that isn’t here', 1], ['203.0.113.9', 'too many tries for sam', 2], ['203.0.113.9', 'wrong password for sam', 10]]);
+  assert.equal((await alex('/status')).failures, undefined);
+  assert.match(w.log, /^\S+Z Failed sign-in from 203\.0\.113\.9: wrong password for sam$/m); assert.equal(w.log.match(/Failed sign-in/g).length, 13, 'blocked tries don’t flood the log');
+  assert.ok(!/hunter2|guess/.test(w.log + JSON.stringify(failures)));
+});
+check('the app can’t read or write outside its own folders, or start programs', {}, async w => {
+  const {LIMITS} = require('./app.js'), {spawnSync} = require('node:child_process'), limits = LIMITS.map(x => x.replace('/data', w.data));
+  const tries = code => { const r = spawnSync(process.execPath, [...limits, '-e', code], {encoding: 'utf8'}); return /ERR_ACCESS_DENIED/.test(r.stderr); };
+  for (const code of ["fs.readFileSync('/etc/passwd')", "fs.writeFileSync(" + JSON.stringify(path.join(__dirname, 'x')) + ", '')", "child_process.execSync('id')"]) assert.ok(tries(code), code);
+  assert.ok(!tries(`fs.writeFileSync(${JSON.stringify(path.join(w.data, 'x'))}, '')`));
 });
 
 check('names', {}, async w => {

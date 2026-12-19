@@ -28,6 +28,11 @@ services:
     volumes:
       - settings:/data
     restart: unless-stopped
+    # The app needs none of these, so a break-in would have less to work with
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 100
 
 volumes:
   settings:
@@ -72,14 +77,17 @@ proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 proxy_set_header X-Forwarded-Proto $scheme;
 ```
 
+**Cloudflare Tunnel:** add a public hostname that points to `http://192.168.1.20:8095`. It should need nothing else, but it isn't part of the automatic tests like nginx and Caddy are.
+
 Only make the proxy reachable from the internet, not port 8095 itself.
 
 What the app does to protect itself:
 
 - Nothing about your library, people or server is shown before signing in.
-- Wrong passwords are limited for each account and each address.
+- Wrong passwords are limited for each account and each address. Administrators can see failed sign-ins in Settings, and they're in the container's log too, one line each, for tools like fail2ban: `Failed sign-in from 203.0.113.9: wrong password for sam`.
 - Passwords are passed to your media server and never saved.
-- Settings > **Sign out every device** ends every session at once.
+- Settings > **Sign out every device** ends every session, and cancels every key, at once.
+- The container runs as an ordinary user. With the compose file above, it's also read-only except for `/data`, and has no special permissions. The app itself can't open other files or start other programs.
 
 This hasn't had an independent security review. If you only want it for your own household, a VPN such as Tailscale is safer than putting it on the internet.
 
@@ -113,6 +121,24 @@ Environment variables: `ALLOW_HTTP` (lets people sign in from outside without ht
 Go to Settings > Dashboards > Add dashboard > Webpage, and enter the picker's address. Someone has to sign in once on each screen. If you open Home Assistant over https, the picker needs an https address too.
 
 Sign in to Plex from a normal browser, because the Home Assistant app may block the sign-in window.
+
+## Other apps
+
+In Settings, under **Other apps**, you can create a key that lets another app pick movies and vote as you. A key can't change settings, and you can cancel it there at any time. A Home Assistant integration that uses these is planned.
+
+Send the key as `Authorization: Bearer YOUR-KEY`. These may still change before version 1.0:
+
+| Request | What it does |
+| --- | --- |
+| `GET /api/status` | Who the key belongs to, who they share with, and their streaming services |
+| `POST /api/pick` | Picks a movie. All optional: `{"who": "together", "filters": {"genre": "Comedy", "length": 120, "decade": 1990, "unwatched": true, "where": ["library", "8"]}}` |
+| `GET /api/options` | The genres and decades to choose from |
+| `GET /api/votes` | Votes in progress |
+| `POST /api/votes/send` | Sends a movie to someone: `{"to": "PERSON-ID", "movie": "MOVIE-ID", "filters": {}}` |
+| `POST /api/votes/answer` | Answers a vote: `{"id": "VOTE-ID", "movie": "MOVIE-ID", "yes": true}` |
+| `POST /api/votes/end` | Ends a vote: `{"id": "VOTE-ID"}` |
+
+Send `Content-Type: application/json` with the `POST` ones. Picture addresses in the answers need the key too, unless they start with `https`.
 
 ## Privacy
 

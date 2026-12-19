@@ -3,6 +3,8 @@ node_modules/
 settings.json
 shown.json
 votes.json
+keys.json
+tests/proxies/certs/
 movie-picker-config.js
 .env
 *.log

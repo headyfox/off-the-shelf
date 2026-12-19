@@ -111,6 +111,17 @@ function attempt(...limits){                  // each limit is [key, how many, f
   return () => { for (const [key, , t] of list) if (--t.count <= 0) tries.delete(key); };      // give the try back
 }
 
+/* ---------- failed sign-ins, for the log and for administrators in Settings ---------- */
+const failures = [];                          // newest first: {at, from, what, count}. Kept until the container restarts
+function failed(req, what, quiet){
+  const from = origin(req).ip, at = Date.now(), same = failures.find(x => x.from === from && x.what === what && at - x.at < 10 * MINUTE);
+  if (same) { same.count++; same.at = at; } else failures.unshift({at, from, what, count: 1});
+  failures.sort((a, b) => b.at - a.at).splice(50);
+  if (!same || !quiet) console.log(`${new Date(at).toISOString()} Failed sign-in from ${from}: ${what}`);      // a steady format, so tools like fail2ban can read it
+}
+// Names only accounts this app knows. People sometimes type their password in the wrong box.
+const accountName = user => { const p = settings.people.find(x => x.user.toLowerCase() === user.toLowerCase()); return p ? p.user : 'an account that isn’t here'; };
+
 /* ---------- sessions: one for each signed-in device ---------- */
 const SESSION_LIFE = 90 * DAY;
 let sessions = readFile('sessions.json', {});  // only a hash of each key is kept, so the file can't be used to sign in
@@ -133,6 +144,31 @@ function sessionPerson(req){
   if (!s || s.expires < Date.now()) return null;
   if (s.expires < Date.now() + SESSION_LIFE - DAY) { s.expires = Date.now() + SESSION_LIFE; saveSessions(); }      // stays alive while it's used
   return person(s.person) || null;
+}
+
+/* ---------- keys, for other apps such as Home Assistant ---------- */
+// A key picks and votes as the person who made it, and can't reach any settings. Only a hash of each is kept.
+let keys = readFile('keys.json', []);          // {id, person, name, hash, created, used}
+const saveKeys = next => { writeFile('keys.json', next); keys = next; };
+const keysOf = me => keys.filter(k => k.person === me.id).map(({id, name, created, used}) => ({id, name, created, used}));
+function newKey({name}, req, me){
+  name = cleanName(name);
+  if (!name) throw new Fail(400, 'Give the key a name, such as Home Assistant.');
+  if (keysOf(me).length >= 10) throw new Fail(400, 'You have 10 keys already. Cancel one you don’t use first.');
+  const key = 'ots_' + crypto.randomBytes(32).toString('base64url');
+  saveKeys([...keys, {id: crypto.randomUUID(), person: me.id, name, hash: hashKey(key), created: Date.now(), used: 0}]);
+  return {key, keys: keysOf(me)};
+}
+function cancelKey({id}, req, me){ saveKeys(keys.filter(k => k.id !== id || k.person !== me.id)); return {keys: keysOf(me)}; }
+const givenKey = req => /^Bearer (ots_[\w-]+)$/i.exec(req.headers.authorization || '')?.[1];
+async function keyPerson(req, key){
+  const hash = hashKey(key), k = keys.find(x => x.hash === hash);
+  if (!k) { failed(req, 'a key that doesn’t work', true); throw new Fail(401, 'That key doesn’t work. It may have been cancelled.'); }
+  if (origin(req).needsHttps) throw new Fail(403, 'Keys need a secure (https) address from outside your home.');
+  const p = person(k.person);
+  if (!p || p.stale || !await stillWelcome(p)) throw new Fail(401, `Whoever made that key has to sign in to ${serverLabel()} here again.`);
+  if (Date.now() - k.used > 60 * MINUTE) { k.used = Date.now(); saveKeys(keys); }
+  return person(k.person);
 }
 
 // Asks the media server now and then whether this person is still welcome, so removing them there ends their access here.
@@ -190,6 +226,8 @@ function admit(info, owner = false){
 }
 
 async function status(req){
+  const key = givenKey(req);
+  if (key) { const me = await keyPerson(req, key); return {me: {id: me.id, name: me.name}, version: VERSION, people: visible(me).map(({id, name}) => ({id, name})), together: !!me.share, streaming: streaming()?.services || []}; }
   const me = sessionPerson(req), base = {ready: ready(), signedIn: false, label: serverLabel(), type: settings.server?.type, needsHttps: origin(req).needsHttps};
   if (!ready() || !me || !await stillWelcome(me)) return base;
   const now = person(me.id);
@@ -199,10 +237,10 @@ function details(me){
   const s = settings.server, d = {
     me: {id: me.id, name: me.name, admin: isAdmin(me), share: me.share}, version: VERSION, serverName: s.name,
     profiles: visible(me).map(({id, name}) => ({id, name, label: LABEL[s.type]})),
-    askShare: me.share === null && settings.people.length > 1,
+    keys: keysOf(me), askShare: me.share === null && settings.people.length > 1,
     hasTmdbKey: !!settings.tmdbKey, region: settings.region, services: settings.services,
   };
-  if (isAdmin(me)) Object.assign(d, {allowNew: settings.allowNew, server: s.server, link: s.link,
+  if (isAdmin(me)) Object.assign(d, {failures, allowNew: settings.allowNew, server: s.server, link: s.link,
     people: settings.people.map(p => ({id: p.id, name: p.name, user: p.user, owner: p.owner, admin: p.admin, stale: p.stale, devices: Object.values(sessions).filter(x => x.person === p.id && x.expires > Date.now()).length}))});
   return d;
 }
@@ -292,7 +330,9 @@ async function login({user, password}, req){
   if (s.type === 'plex') throw new Fail(400, 'Sign in with Plex instead.');
   user = String(user || '').trim().slice(0, 200);
   if (!user) throw new Fail(400, 'Enter your username.');
-  const giveBack = attempt([`address ${origin(req).ip}`, 10, 10 * MINUTE], [`account ${user.toLowerCase()}`, 10, 15 * MINUTE]);
+  let giveBack;
+  try { giveBack = attempt([`address ${origin(req).ip}`, 10, 10 * MINUTE], [`account ${user.toLowerCase()}`, 10, 15 * MINUTE]); }
+  catch (err) { failed(req, `too many tries for ${accountName(user)}`, true); throw err; }
   // Jellyfin allows one sign-in per device id, so each person needs one of their own
   const deviceId = settings.people.find(p => p.user.toLowerCase() === user.toLowerCase())?.deviceId || crypto.randomUUID();
   let found;
@@ -302,7 +342,7 @@ async function login({user, password}, req){
     console.error(`Sign-in failed: ${err.message}`);          // the details name the server's address, which strangers shouldn't see
     throw new Fail(502, `Can’t reach ${serverLabel()} right now. Try again in a minute.`);
   }
-  if (!found) throw new Fail(400, 'Wrong username or password.');
+  if (!found) { failed(req, `wrong password for ${accountName(user)}`); throw new Fail(400, 'Wrong username or password.'); }
   giveBack();
   return {session: newSession(admit(found.info))};
 }
@@ -501,7 +541,7 @@ const {catalog, choose, onStreaming} = picker((route, params) => tmdb(route, par
 const streaming = () => settings.tmdbKey && settings.services.length ? {region: settings.region, services: settings.services} : null;
 
 async function filterOptions(url, me){
-  return picker.options(await moviesFor(me, peopleFor(me, url.searchParams.get('who')), true), !!streaming());
+  return picker.options(await moviesFor(me, peopleFor(me, url.searchParams.get('who') ?? me.id), true), !!streaming());
 }
 
 // Counts the movies that match and chooses one: {library, streaming, empty, trouble, movie, problem}
@@ -521,6 +561,7 @@ async function search({me, people, filters: f, seen, rejected = [], gone = () =>
 }
 
 async function pick({who, filters}, req, me){
+  who ??= me.id;
   const people = peopleFor(me, who), answer = await search({me, people, filters: picker.cleanFilters(filters), seen: shownTo(shownKey(me, who)), gone: () => req.socket.destroyed});
   if (!answer.movie && !answer.problem && (answer.library || answer.streaming)) answer.problem = 'Nothing on your services matches. Loosen a filter.';
   return answer;
@@ -697,7 +738,7 @@ function removePerson({id}, req, me){
   const p = person(id);
   if (p?.id === me.id) throw new Fail(400, 'You can’t remove yourself.');
   if (p?.owner) throw new Fail(400, 'The person who set this up can’t be removed.');
-  if (p) { save({people: settings.people.filter(x => x.id !== id)}); endSessions(id); signOutThere(p); }
+  if (p) { save({people: settings.people.filter(x => x.id !== id)}); endSessions(id); saveKeys(keys.filter(k => k.person !== id)); signOutThere(p); }
   return details(person(me.id));
 }
 
@@ -716,6 +757,7 @@ function setServices({region, services}, req, me){
 }
 
 /* ---------- web server ---------- */
+// A key can be used only where it says so here, and for reading what the picker shows.
 // open: anyone. setup: only before the app is set up, from home. person: signed in. admin: signed in and allowed to change settings.
 const POST = {
   '/api/login': ['open', login],
@@ -728,10 +770,12 @@ const POST = {
   '/api/setup/plex/connect': ['setup', plexConnect],
   '/api/logout': ['person', (b, req) => { delete sessions[sessionKey(req)]; saveSessions(); return {}; }],
   '/api/me': ['person', updateMe],
-  '/api/pick': ['person', pick],
-  '/api/votes/send': ['person', sendMovie],
-  '/api/votes/answer': ['person', votes.answer],
-  '/api/votes/end': ['person', votes.end],
+  '/api/pick': ['person', pick, 'key'],
+  '/api/votes/send': ['person', sendMovie, 'key'],
+  '/api/votes/answer': ['person', votes.answer, 'key'],
+  '/api/votes/end': ['person', votes.end, 'key'],
+  '/api/keys/new': ['person', newKey],
+  '/api/keys/cancel': ['person', cancelKey],
   '/api/notify/on': ['person', notifyOn],
   '/api/notify/off': ['person', notifyOff],
   '/api/notify/test': ['person', notifyTest],
@@ -741,7 +785,7 @@ const POST = {
   '/api/settings/address': ['admin', changeAddress],
   '/api/settings/new-people': ['admin', (b, req, me) => { save({allowNew: !!b.allow}); return details(me); }],
   '/api/settings/remove': ['admin', removePerson],
-  '/api/settings/sign-out-all': ['admin', () => { endSessions(); return {}; }],
+  '/api/settings/sign-out-all': ['admin', () => { endSessions(); saveKeys([]); return {}; }],
 };
 
 const PAGES = {'/': 'index.html', '/signin': 'signin.html', '/setup': 'setup.html', '/settings': 'settings.html'};
@@ -765,7 +809,9 @@ async function readJson(req, limit){
 }
 
 // The signed-in person, or a refusal. Admins are checked with the media server more often.
-async function need(req, admin){
+async function need(req, admin, keyAllowed){
+  const key = givenKey(req);
+  if (key) { const me = await keyPerson(req, key); if (!keyAllowed) throw new Fail(403, 'Keys can’t be used for this.'); return me; }
   const me = ready() && sessionPerson(req);
   if (!me || !await stillWelcome(me, admin ? MINUTE / 2 : undefined)) throw new Fail(401, 'Sign in first.', {login: true});
   const now = person(me.id);
@@ -779,10 +825,10 @@ async function handle(req, res){
   const url = new URL('http://x' + req.url), p = url.pathname;
   const json = d => { res.writeHead(200, {'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'}); res.end(JSON.stringify(d)); };
   if (req.method === 'POST' && Object.hasOwn(POST, p)) {
-    const [who, run] = POST[p];
+    const [who, run, key] = POST[p];
     let me;
     if (who === 'setup') { if (ready()) throw new Fail(403, 'This picker has already been set up.'); checkFirstSetup(req); }
-    else if (who !== 'open') me = await need(req, who === 'admin');
+    else if (who !== 'open') me = await need(req, who === 'admin', key);
     return json(await run(await readJson(req, me ? 2e6 : 1e4), req, me));
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') throw new Fail(405, 'Not allowed');
@@ -793,7 +839,7 @@ async function handle(req, res){
   if (p === '/api/health') return json({ok: true});
   if (p === '/api/status') return json(await status(req));
   if (!p.startsWith('/api/')) throw new Fail(404, 'Not found');
-  const me = await need(req);                 // everything below needs a signed-in person
+  const me = await need(req, false, !p.startsWith('/api/tmdb/'));      // everything below needs a signed-in person
   if (p === '/api/votes') return json(votes.list(me));
   if (p === '/api/options') return json(await filterOptions(url, me));
   const image = p.match(/^\/api\/(poster|backdrop)\/([0-9a-f-]{36})\/([0-9a-z-]{1,36})$/i);
@@ -812,7 +858,7 @@ const server = http.createServer((req, res) => handle(req, res).catch(err => {
 
 /* ---------- commands, for when nobody can sign in ---------- */
 const COMMANDS = {
-  'sign-out-all': () => { endSessions(); return 'Every device has been signed out.'; },
+  'sign-out-all': () => { endSessions(); saveKeys([]); return 'Every device has been signed out, and every key cancelled.'; },
   'set-address': address => {
     if (!settings.server) return 'The picker hasn’t been set up yet.';
     const next = cleanServer(address);
@@ -826,6 +872,7 @@ if (command) {
   catch (err) { console.log(err.message); }
 } else {
   if (settings.upgraded) { delete settings.upgraded; save({}); }
+  server.requestTimeout = MINUTE;              // slow, half-sent requests can't pile up
   server.listen(PORT, () => console.log(`Off the Shelf ${VERSION} is running on port ${server.address().port}`));
   for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => process.exit(0));
 }

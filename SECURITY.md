@@ -11,6 +11,8 @@ Only the latest release gets fixes.
 - Only administrators on the media server, and whoever did the setup, can change settings.
 - People can't see each other's names, movies or history unless both have chosen to share.
 - Sign-in tokens and the TMDB key never reach the browser.
+- A key made for another app can pick and vote as its owner, but can't reach settings, other keys or anything the owner couldn't see. It stops working when it's cancelled, or when its owner loses access.
+- Notifications are encrypted for the device they're meant for, and only ever sent to the browser makers' own services.
 
 If you find a way around any of these, please report it.
 

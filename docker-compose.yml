@@ -8,6 +8,11 @@ services:
     volumes:
       - settings:/data
     restart: unless-stopped
+    # The app needs none of these, so a break-in would have less to work with
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 100
 
 volumes:
   settings:

@@ -1,0 +1,12 @@
+# Puts the app behind real proxies, set up the way the README says. Used by check.sh.
+services:
+  nginx:
+    image: nginx:alpine
+    ports: ["9080:80", "9443:443"]
+    volumes: ["./tests/proxies/nginx.conf:/etc/nginx/nginx.conf:ro", "./tests/proxies/certs:/certs:ro"]
+    depends_on: [off-the-shelf]
+  caddy:
+    image: caddy:alpine
+    ports: ["9180:80", "9543:443"]
+    volumes: ["./tests/proxies/Caddyfile:/etc/caddy/Caddyfile:ro"]
+    depends_on: [off-the-shelf]

@@ -45,3 +45,8 @@ jobs:
           docker compose restart
           for i in $(seq 20); do curl -fsS http://localhost:8095/api/health && exit 0; sleep 1; done
           docker compose logs; exit 1
+      - name: The container is locked down
+        run: |
+          docker compose exec -T off-the-shelf sh -c '! touch /app/x 2>/dev/null && test "$(id -un)" = node && grep -q "^CapEff:.*0000000000000000$" /proc/self/status'
+      - name: Works behind nginx and Caddy
+        run: tests/proxies/check.sh
