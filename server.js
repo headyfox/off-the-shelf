@@ -7,6 +7,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const {Readable} = require('node:stream');
 const {pipeline} = require('node:stream/promises');
+const picker = require('./picker.js');
 
 const PORT = +(process.env.PORT || 8095);
 const DATA = process.env.DATA_DIR || '/data';
@@ -194,7 +195,7 @@ async function status(req){
 function details(me){
   const s = settings.server, d = {
     me: {id: me.id, name: me.name, admin: isAdmin(me), share: me.share}, version: VERSION, serverName: s.name,
-    profiles: visible(me).map(({id, name}) => ({id, name, label: LABEL[s.type], itemLink: itemLink(s)})),
+    profiles: visible(me).map(({id, name}) => ({id, name, label: LABEL[s.type]})),
     askShare: me.share === null && settings.people.length > 1,
     hasTmdbKey: !!settings.tmdbKey, region: settings.region, services: settings.services,
   };
@@ -209,18 +210,16 @@ const itemLink = s => ({
 })[s.type];
 
 /* ---------- what each person has already been shown ---------- */
-let shown = readFile('shown.json', {});
+const shown = new Map(Object.entries(readFile('shown.json', {})).map(([k, ids]) => [k, new Set(ids)]));      // oldest first
 const shownKey = (me, who) => {
   if (who === 'together' && me.share) return who;
   if (visible(me).some(p => p.id === who)) return who;
   throw new Fail(404, 'That person isn’t here any more. Reload the page.');
 };
-function updateShown({who, add, remove}, req, me){
-  const key = shownKey(me, who), ids = x => (Array.isArray(x) ? x : []).filter(i => typeof i === 'string' && i.length < 60), set = new Set(shown[key]);
-  ids(remove).forEach(i => set.delete(i)); ids(add).forEach(i => set.add(i));
-  shown = Object.fromEntries(Object.entries({...shown, [key]: [...set].slice(-20000)}).filter(([k]) => k === 'together' || person(k)));
-  writeFile('shown.json', shown);
-  return {};
+const shownTo = key => { if (!shown.has(key)) shown.set(key, new Set()); return shown.get(key); };
+function saveShown(){
+  for (const k of shown.keys()) if (k !== 'together' && !person(k)) shown.delete(k);
+  try { writeFile('shown.json', Object.fromEntries([...shown].map(([k, ids]) => [k, [...ids].slice(-20000)]))); } catch {}      // only costs a possible repeat
 }
 
 /* ---------- Jellyfin and Emby (close relatives, so they share most calls) ---------- */
@@ -458,18 +457,72 @@ function seen(me, id){
   return p;
 }
 
-async function moviePage(url, me){
-  const p = seen(me, url.searchParams.get('who')), l = library(p);
-  try {
-    if (l.type !== 'plex') return await mediaMovies(l, Math.max(0, parseInt(url.searchParams.get('start')) || 0), 500);
-    const Items = await plexMovies(l);
-    return {Items, TotalRecordCount: Items.length};
-  } catch (err) {
+async function loadMovies(p){
+  const l = library(p), all = [];
+  if (l.type === 'plex') return (await plexMovies(l)).map(picker.fromLibrary);
+  for (;;) {
+    const page = await mediaMovies(l, all.length, 500);
+    all.push(...page.Items.map(picker.fromLibrary));
+    if (!page.Items.length || all.length >= page.TotalRecordCount) return all;
+  }
+}
+
+// Each person's movies are kept in memory for an hour, so picking again is quick. Opening the picker loads them afresh.
+const libraries = new Map();
+async function moviesOf(p, me, fresh){
+  let kept = libraries.get(p.id);
+  if (!kept || kept.token !== p.token || (fresh && !kept.loading)) {
+    const entry = kept = {token: p.token, loading: true}, forget = () => { if (libraries.get(p.id) === entry) libraries.delete(p.id); };
+    libraries.set(p.id, entry);
+    entry.list = loadMovies(p).finally(() => { entry.loading = false; });
+    entry.list.then(() => setTimeout(forget, 60 * MINUTE).unref(), forget);
+  }
+  try { return await kept.list; }
+  catch (err) {
     if (err.status !== 401) throw err;
-    turnAway(p);
+    if (person(p.id)?.token === p.token) turnAway(p);
     if (p.id === me.id) throw new Fail(401, 'Sign in again.', {login: true});
     throw new Fail(409, `${p.name} has been signed out of ${serverLabel()}. Reload the page to carry on without them.`);
   }
+}
+async function moviesFor(me, who, fresh){
+  shownKey(me, who);                           // refuses anyone this person can't see
+  const people = visible(me).filter(p => who === 'together' || p.id === who);
+  return picker.combine(await Promise.all(people.map(async p => ({person: p, movies: await moviesOf(p, me, fresh)}))));
+}
+
+/* ---------- picking ---------- */
+const {catalog, choose} = picker((route, params) => tmdb(route, params));
+const streaming = () => settings.tmdbKey && settings.services.length ? {region: settings.region, services: settings.services} : null;
+
+async function filterOptions(url, me){
+  return picker.options(await moviesFor(me, url.searchParams.get('who'), true), !!streaming());
+}
+
+// Answers with how many movies match and one of them: {library, streaming, empty, trouble, movie, problem}
+async function pick({who, filters}, req, me){
+  const key = shownKey(me, who), f = picker.cleanFilters(filters), stream = f.source === 'library' ? null : streaming();
+  if (!streaming()) f.source = '';
+  const movies = await moviesFor(me, who), pool = f.source === 'streaming' ? [] : movies.filter(picker.matches(f)), gone = () => req.socket.destroyed;
+  const known = fn => fn.catch(err => { if (!(err instanceof Fail)) console.error(err); return {failed: err instanceof Fail ? err.message : 'Something went wrong. Check the container’s log.'}; });
+  const c = stream && await known(catalog(f, stream));
+  const answer = {library: pool.length, streaming: stream ? c.total || 0 : null, empty: !movies.length, trouble: c?.failed || '', movie: null, problem: ''};
+  if (gone() || !answer.library && !answer.streaming) return answer;
+  const m = await known(choose({movies, pool, catalog: c, filters: f, seen: shownTo(key), gone}).then(movie => ({movie})));
+  saveShown();
+  if (m.failed) answer.problem = m.failed;
+  else if (m.movie) answer.movie = describe(m.movie, who === 'together' ? visible(me).length : 1);
+  else answer.problem = 'Nothing on your services matches. Loosen a filter.';
+  return answer;
+}
+
+// A movie as the browser gets it. "from" is who has it, when not everyone watching does.
+function describe(m, watching){
+  const {id, tmdb, title, year, minutes, rating, overview, trailers, services} = m, facts = {id, tmdb, title, year, minutes, rating, overview, trailers};
+  if (services) return {...facts, services, link: m.link, watched: false, seenBy: [], from: '', poster: m.poster && 'https://image.tmdb.org/t/p/w780' + m.poster, backdrop: m.backdrop && 'https://image.tmdb.org/t/p/w1280' + m.backdrop};
+  const [p] = m.owners, image = (kind, tag) => tag && `api/${kind}/${p.id}/${encodeURIComponent(id)}?tag=${encodeURIComponent(tag)}`;
+  return {...facts, services: null, link: itemLink(settings.server).replace('{id}', id), watched: m.watched, seenBy: m.seenBy.map(x => x.name), from: m.owners.size < watching ? p.name : '',
+    poster: image('poster', m.poster), backdrop: image('backdrop', m.backdrop)};
 }
 
 async function picture(kind, who, id, me, res){
@@ -486,9 +539,8 @@ async function picture(kind, who, id, me, res){
 }
 
 /* ---------- TMDB ---------- */
-const TMDB_ROUTES = /^\/(discover\/movie|movie\/\d+(\/videos)?|watch\/providers\/(movie|regions))$/;
+const TMDB_OPEN = /^\/watch\/providers\/(movie|regions)$/;      // what setup may ask for directly
 async function tmdb(route, params = new URLSearchParams(), key = settings.tmdbKey){
-  if (!TMDB_ROUTES.test(route)) throw new Fail(404, 'Not found');
   if (!key) throw new Fail(409, 'No TMDB key has been added.');
   const q = new URLSearchParams(params), headers = {};
   q.delete('api_key');
@@ -618,7 +670,7 @@ const POST = {
   '/api/setup/plex/connect': ['setup', plexConnect],
   '/api/logout': ['person', (b, req) => { delete sessions[sessionKey(req)]; saveSessions(); return {}; }],
   '/api/me': ['person', updateMe],
-  '/api/shown': ['person', updateShown],
+  '/api/pick': ['person', pick],
   '/api/settings/tmdb': ['admin', setTmdbKey],
   '/api/settings/services': ['admin', setServices],
   '/api/settings/no-streaming': ['admin', (b, req, me) => { save({tmdbKey: '', services: []}); return details(me); }],
@@ -678,12 +730,11 @@ async function handle(req, res){
   if (p === '/api/status') return json(await status(req));
   if (!p.startsWith('/api/')) throw new Fail(404, 'Not found');
   const me = await need(req);                 // everything below needs a signed-in person
-  if (p === '/api/movies') return json(await moviePage(url, me));
-  if (p === '/api/shown') { const key = shownKey(me, url.searchParams.get('who')); return json(Object.hasOwn(shown, key) ? shown[key] : []); }
+  if (p === '/api/options') return json(await filterOptions(url, me));
   const image = p.match(/^\/api\/(poster|backdrop)\/([0-9a-f-]{36})\/([0-9a-z-]{1,36})$/i);
   if (image) return picture(image[1], image[2], image[3], me, res);
   if (p === '/api/trailer') return json(await trailer(url));
-  if (p.startsWith('/api/tmdb/')) return json(await tmdb(p.slice(9), url.searchParams));
+  if (p.startsWith('/api/tmdb/') && TMDB_OPEN.test(p.slice(9))) return json(await tmdb(p.slice(9), url.searchParams));
   throw new Fail(404, 'Not found');
 }
 

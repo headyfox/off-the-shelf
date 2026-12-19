@@ -3,6 +3,7 @@ const {test, before, after} = require('node:test');
 const assert = require('node:assert/strict');
 const {chromium} = require('playwright');
 const {world} = require('./app.js');
+const {title} = require('./mocks.js');
 
 let browser;
 before(async () => { browser = await chromium.launch({executablePath: process.env.CHROME_PATH || undefined}); });
@@ -143,7 +144,7 @@ check('trailer: opens in a window, stops when closed, and hides when there isnâ€
   let shown = 0, hidden = 0;
   for (let i = 0; i < 39; i++) {
     await pick(page); await page.waitForLoadState('networkidle');
-    const n = await page.evaluate(() => movies.findIndex(m => m.Name === document.getElementById('title').textContent));
+    const n = Array.from({length: 40}, (_, i) => title(i)).indexOf(await text(page, '#title'));
     if (n % 4 || n % 5 === 0) { assert.equal(await button.isVisible(), false, `movie ${n}`); hidden++; continue; }
     await button.waitFor();
     if (shown++) continue;
@@ -155,4 +156,20 @@ check('trailer: opens in a window, stops when closed, and hides when there isnâ€
     await button.click(); await page.mouse.click(5, 400); await closed();
   }
   assert.ok(shown > 3 && hidden > 3);
+});
+
+check('quick filter changes end on the last one, and a lost connection says so and recovers', {}, async w => {
+  await w.setUp();
+  const page = await device(w); await signIn(page, 'sam'); await ready(page);
+  for (const genre of ['Comedy', 'Drama', 'Horror', 'Mystery']) await page.locator('#genre').selectOption(genre);
+  await page.locator('#decade').selectOption('1990'); await ready(page);
+  assert.match(await text(page, '#facts'), /^199\d/);
+  assert.match(await page.locator('#count').textContent(), /^\d+ movies to choose from$/);
+  const before = await text(page, '#title');
+  await page.route('**/api/pick', r => r.abort());
+  await page.locator('#pick').click(); await page.locator('#count.error', {hasText: 'Canâ€™t reach the Off the Shelf container'}).waitFor();
+  assert.equal(await text(page, '#title'), before, 'the last movie stays');
+  await page.unroute('**/api/pick'); await pick(page);
+  assert.notEqual(await text(page, '#title'), before);
+  assert.equal(await page.locator('#count.error').count(), 0);
 });
