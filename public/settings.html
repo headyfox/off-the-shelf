@@ -6,6 +6,8 @@
 <title>Off the Shelf settings</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="touch-icon.png">
+<link rel="manifest" href="app.webmanifest">
+<meta name="theme-color" content="#15171c">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="forms.css">
 </head>
@@ -21,6 +23,13 @@
         <div class="actions-row"><button class="main-btn">Save name</button><button class="quiet" type="button" id="signOut">Sign out</button></div></form>
       <label class="check"><input type="checkbox" id="share"> Pick together with others here</label>
       <p class="hint">People who both turn this on can see which movies the other has watched.</p>
+    </section>
+    <section class="card" id="device">
+      <h2>This device</h2>
+      <p id="deviceText"></p>
+      <p class="error" id="deviceError" role="alert"></p>
+      <div class="actions-row"><button class="main-btn" type="button" id="notifyOn" hidden>Turn on notifications</button><button class="main-btn" type="button" id="notifyTest" hidden>Send a test</button>
+        <button class="quiet" type="button" id="notifyOff" hidden>Turn off</button><button class="quiet" type="button" id="install" hidden>Install the app</button></div>
     </section>
     <div id="admin" hidden>
       <section class="card">
@@ -47,6 +56,7 @@
   </div>
 </main>
 <script src="common.js"></script>
+<script src="device.js"></script>
 <script src="settings.js"></script>
 </body>
 </html>

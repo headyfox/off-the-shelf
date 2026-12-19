@@ -47,6 +47,7 @@ async function check(){
 async function startVotes(){
   if (!others().length) { take([]); return false; }
   clearInterval(startVotes.timer);
+  device.keepOn(app).catch(() => {});
   startVotes.timer = setInterval(() => { if (!document.hidden) check(); }, 20000);
   await check();
   const next = votes.find(v => ['yours', 'agreed'].includes(v.state) && store.get('later') !== voteKey(v));
@@ -85,11 +86,28 @@ function drawVotes(){
       none: () => [`Nothing else matches for you and ${name}. Loosen a filter and send another movie`, end(v, 'Clear')],
     }[v.state]());
   });
+  // asked once on each device
+  const state = others().length && !store.get('noNotify') && device.state(), no = button('No thanks', () => { store.set('noNotify', true); drawVotes(); });
+  if (state === 'off') rows.push(row('Get a notification when it’s your turn to vote?', button('Turn on', turnOnHere, 'act'), no));
+  if (state === 'install') rows.push(row('Want notifications on this device? Add Off the Shelf to your Home Screen first', button('Show me how', () => { location.href = 'settings#device'; }, 'act'), no));
   if (notice) rows.unshift(row(notice, button('OK', () => { notice = ''; drawVotes(); })));
   $('votes').replaceChildren(...rows);
   const todo = votes.filter(v => v.state === 'yours' || v.state === 'agreed').length;
+  if (todo) navigator.setAppBadge?.(todo).catch(() => {}); else navigator.clearAppBadge?.().catch(() => {});
   document.title = (todo ? `(${todo}) ` : '') + 'Off the Shelf';
 }
+
+async function turnOnHere(){
+  try { if (!await device.turnOn(app.notifyKey)) store.set('noNotify', true); } catch (err) { notice = err.message; }
+  drawVotes();
+}
+// A tap on a notification goes straight to the vote, even one put off until later.
+device.start(async message => {
+  if (!app?.signedIn) return;
+  await check();
+  const next = message === 'open' && !vote && votes.find(v => v.state === 'yours' || v.state === 'agreed');
+  if (next) openVote(next);
+});
 
 /* ---------- voting, full screen ---------- */
 async function openVote(v){

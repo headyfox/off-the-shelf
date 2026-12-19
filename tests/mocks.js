@@ -1,5 +1,6 @@
 // Stand-ins for Jellyfin, Emby, Plex, plex.tv and TMDB, with made-up movies. Used by the tests and the demo.
 const http = require('node:http');
+const crypto = require('node:crypto');
 
 const TITLES = ['The Lighthouse Ledger', 'Nine Moons Over Marrow', 'Salt Road', 'A Quiet Kind of Thunder', 'Orbit Nine', 'The Clockmaker’s Last Apprentice', 'Paper Lanterns',
   'Glass Harbor', 'Midnight at the Observatory', 'The Long Ferry', 'Harvest of Static', 'Cartographers', 'The Velvet Comet', 'Two Keys for Elba', 'Low Tide Detective', 'The Otter Conspiracy',
@@ -122,4 +123,31 @@ const tmdbServer = () => ({start: () => listen(({p, q, send}) => {
   send({id: i, title: m.title, release_date: `${m.year}-03-04`, overview: PLOT, poster_path: null, runtime: m.minutes, genres: [{name: m.genre}], release_dates: {results: []}, 'watch/providers': {results: {US: {link: `https://www.themoviedb.org/movie/${i}/watch?locale=US`, [i % 2 ? 'flatrate' : 'rent']: [{provider_id: 8, provider_name: 'Netflix'}, ...(i % 6 === 3 ? [{provider_id: 15, provider_name: 'Hulu'}] : [])]}}}});
 })});
 
-module.exports = {mediaServer, plexServer, tmdbServer, youtube, video, watched, title};
+// Stands in for Apple's and Google's notification services, and for the phone that reads the message. It checks the signature and decrypts like they do.
+function pushService(){
+  const got = [], phones = new Map(), hmac = (key, ...parts) => crypto.createHmac('sha256', key).update(Buffer.concat(parts.map(x => Buffer.from(x, 'latin1')))).digest();
+  let url;
+  return {got, phones, phone(name){
+    const k = crypto.createECDH('prime256v1'), auth = crypto.randomBytes(16), endpoint = `${url}${name}`;
+    k.generateKeys(); phones.set('/' + name, {k, auth, status: 201});
+    return {endpoint, keys: {p256dh: k.getPublicKey('base64url'), auth: auth.toString('base64url')}};
+  }, start: () => new Promise(done => {
+    const s = http.createServer(async (req, res) => {
+      const chunks = []; for await (const c of req) chunks.push(c);
+      const body = Buffer.concat(chunks), phone = phones.get(req.url), [, jwt, key] = /^vapid t=([\w.-]+), k=([\w-]+)$/.exec(req.headers.authorization) || [];
+      const [head, claims, signature] = (jwt || '..').split('.'), pub = Buffer.from(key || '', 'base64url'), b64 = x => x.toString('base64url');
+      const signed = crypto.verify('sha256', Buffer.from(`${head}.${claims}`), {key: crypto.createPublicKey({format: 'jwk', key: {kty: 'EC', crv: 'P-256', x: b64(pub.subarray(1, 33)), y: b64(pub.subarray(33))}}), dsaEncoding: 'ieee-p1363'}, Buffer.from(signature, 'base64url'));
+      const c = JSON.parse(Buffer.from(claims, 'base64url')), now = Date.now() / 1000;
+      if (!signed || c.aud + '/' !== url || !(c.exp > now && c.exp < now + 86400) || !/^(https|mailto):/.test(c.sub) || req.headers['content-encoding'] !== 'aes128gcm' || !(req.headers.ttl > 0)) { res.writeHead(403); return res.end(); }
+      if (!phone || phone.status !== 201) { res.writeHead(phone?.status || 410); return res.end(); }
+      const salt = body.subarray(0, 16), theirs = body.subarray(21, 86), data = body.subarray(86, -16), mine = phone.k.getPublicKey();
+      const prk = hmac(salt, hmac(hmac(phone.auth, phone.k.computeSecret(theirs)), 'WebPush: info\0', mine, theirs, '\x01'));
+      const d = crypto.createDecipheriv('aes-128-gcm', hmac(prk, 'Content-Encoding: aes128gcm\0\x01').subarray(0, 16), hmac(prk, 'Content-Encoding: nonce\0\x01').subarray(0, 12));
+      d.setAuthTag(body.subarray(-16));
+      got.push({to: req.url.slice(1), ...JSON.parse(Buffer.concat([d.update(data), d.final()]).subarray(0, -1))});
+      res.writeHead(201); res.end();
+    }).listen(0, '127.0.0.1', () => { url = `http://127.0.0.1:${s.address().port}/`; done({port: s.address().port, close: () => { s.closeAllConnections(); s.close(); }}); });
+  })};
+}
+
+module.exports = {pushService, mediaServer, plexServer, tmdbServer, youtube, video, watched, title};

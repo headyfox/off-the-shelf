@@ -5,12 +5,12 @@ const mocks = require('./mocks.js');
 const SERVER = path.join(__dirname, '..', 'server.js');
 
 async function world({count = 620, env = {}, port = 0, settings} = {}){
-  const jellyfin = mocks.mediaServer('jellyfin', count), emby = mocks.mediaServer('emby', count), plex = mocks.plexServer(count);
-  const [j, e, p, t, y] = await Promise.all([jellyfin.start(), emby.start(), plex.start(), mocks.tmdbServer().start(), mocks.youtube().start()]);
+  const jellyfin = mocks.mediaServer('jellyfin', count), emby = mocks.mediaServer('emby', count), plex = mocks.plexServer(count), push = mocks.pushService();
+  const [n, j, e, p, t, y] = await Promise.all([push.start(), jellyfin.start(), emby.start(), plex.start(), mocks.tmdbServer().start(), mocks.youtube().start()]);
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-'));
   if (settings) fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify(settings(`http://127.0.0.1:${j.port}`)));
-  const vars = {...process.env, DATA_DIR: data, TMDB_URL: `http://127.0.0.1:${t.port}`, YOUTUBE_URL: `http://127.0.0.1:${y.port}`, PLEX_TV_URL: `http://127.0.0.1:${p.port}/tv`, PORT: String(port), ...env};
-  const w = {data, jellyfin, emby, plex, at: {jellyfin: `127.0.0.1:${j.port}`, emby: `127.0.0.1:${e.port}`, plex: `127.0.0.1:${p.port}`}, session: ''};
+  const vars = {...process.env, DATA_DIR: data, TMDB_URL: `http://127.0.0.1:${t.port}`, YOUTUBE_URL: `http://127.0.0.1:${y.port}`, PUSH_URL: `http://127.0.0.1:${n.port}/`, PLEX_TV_URL: `http://127.0.0.1:${p.port}/tv`, PORT: String(port), ...env};
+  const w = {data, jellyfin, emby, plex, push, at: {jellyfin: `127.0.0.1:${j.port}`, emby: `127.0.0.1:${e.port}`, plex: `127.0.0.1:${p.port}`}, session: ''};
   let child;
   w.up = () => new Promise((done, fail) => {
     child = spawn(process.execPath, [SERVER], {env: vars, stdio: ['ignore', 'pipe', 'inherit']});
@@ -20,7 +20,7 @@ async function world({count = 620, env = {}, port = 0, settings} = {}){
   w.down = () => new Promise(done => { child.removeAllListeners('exit'); child.once('exit', done); child.kill(); });
   w.command = (...args) => spawnSync(process.execPath, [SERVER, ...args], {env: vars, encoding: 'utf8'}).stdout;
   w.file = name => fs.readFileSync(path.join(data, name), 'utf8');
-  w.close = async () => { await w.down(); [j, e, p, t, y].forEach(x => x.close()); fs.rmSync(data, {recursive: true, force: true}); };
+  w.close = async () => { await w.down(); [n, j, e, p, t, y].forEach(x => x.close()); fs.rmSync(data, {recursive: true, force: true}); };
   // returns {status, ...body}; arrays come back as {status, list}
   w.call = async (route, body, headers = {}) => {
     const r = await fetch(w.url + '/api' + route, {method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: {'Content-Type': 'application/json', 'X-Session': w.session, ...headers}});

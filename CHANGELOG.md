@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Install Off the Shelf on phones and computers like an app, with notifications when it's your turn to vote. This needs an https address
 - Vote on a movie together. Send one to someone you share with, and it goes back and forth until you've both said yes
 - Add a logo, shown on the sign-in page, in the browser tab and when the app is saved to a phone's home screen
 - Choose which streaming services to look on, from a menu in the sentence

@@ -103,7 +103,7 @@ check('nothing is given away before signing in', {}, async w => {
       const d = await w.call(route, null, {'X-Session': session});
       assert.equal(d.status, 401, route); assert.equal(d.login, true);
     }
-  for (const route of ['/me', '/pick', '/votes/send', '/votes/answer', '/votes/end', '/logout', '/settings/tmdb', '/settings/services', '/settings/no-streaming', '/settings/address', '/settings/new-people', '/settings/remove', '/settings/sign-out-all'])
+  for (const route of ['/me', '/pick', '/votes/send', '/votes/answer', '/votes/end', '/notify/on', '/notify/off', '/notify/test', '/logout', '/settings/tmdb', '/settings/services', '/settings/no-streaming', '/settings/address', '/settings/new-people', '/settings/remove', '/settings/sign-out-all'])
     assert.equal((await w.call(route, {}, out)).status, 401, route);
   for (const route of ['/setup/server', '/setup/account', '/setup/plex/start', '/setup/plex/check', '/setup/plex/connect'])
     for (const h of [out, {}]) assert.equal((await w.call(route, {type: 'jellyfin', server: w.at.emby}, h)).status, 403, 'setup is closed: ' + route);
@@ -337,6 +337,50 @@ check('voting: two answers at once count as one', {}, async w => {
   const {alex, see, send} = await voteWorld(w); await send({});
   const [v] = await see(alex), body = {id: v.id, movie: v.movie.id, yes: false}, all = await Promise.all([1, 2, 3].map(() => alex('/votes/answer', body)));
   assert.deepEqual(all.map(r => r.status).sort(), [200, 409, 409]);
+});
+
+/* ---------- notifications ---------- */
+const push = require('../push.js');
+test('notifications: encrypted exactly as the standard’s own example', () => {      // RFC 8291, appendix A
+  const b = s => Buffer.from(s, 'base64url');
+  assert.equal(push.encrypt('When I grow up, I want to be a watermelon', {p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', auth: 'BTBZMqHH6r4Tts7J_aSIgg'}, b('DGv6ra1nlYgDCS1FRnbzlw'), b('yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw')).toString('base64url'),
+    'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN');
+});
+test('notifications: only ever sent to the real services', () => {
+  const keys = {p256dh: push.newKeys().public, auth: 'BTBZMqHH6r4Tts7J_aSIgg'}, ok = endpoint => !!push.cleanDevice({endpoint, keys});
+  for (const x of ['https://web.push.apple.com/abc', 'https://fcm.googleapis.com/fcm/send/abc:def', 'https://updates.push.services.mozilla.com/wpush/v2/x', 'https://wns2-by3p.notify.windows.com/w/?token=x']) assert.ok(ok(x), x);
+  for (const x of ['http://web.push.apple.com/a', 'https://192.168.1.20/a', 'https://evil.com/.push.apple.com/', 'https://push.apple.com.evil.com/', 'https://x@evil.com/fcm.googleapis.com/', 'https://fcm.googleapis.com@evil.com/', 'https://fcm.googleapis.com:8080/', 'https://evil.com\\.push.apple.com/', 'file:///etc/passwd', '', undefined]) assert.ok(!ok(x), x);
+  for (const k of [{}, {...keys, auth: 'x'}, {...keys, p256dh: Buffer.alloc(65, 4).toString('base64url')}]) assert.equal(push.cleanDevice({endpoint: 'https://web.push.apple.com/a', keys: k}), null);
+});
+check('notifications: each step of a vote reaches the right phone', {}, async w => {
+  const {sam, alex, send, answer} = await voteWorld(w), {got} = w.push, some = async n => { await soon(() => got.length, n); return got.at(-1); };
+  assert.equal((await sam('/status')).notify, false); assert.equal((await sam('/status')).notifyKey, (await alex('/status')).notifyKey);
+  assert.equal((await sam('/notify/on', {device: {endpoint: 'https://example.com/x'}})).status, 400);
+  assert.equal((await sam('/notify/test', {})).status, 409);
+  await sam('/notify/on', {device: w.push.phone('sam')}); await alex('/notify/on', {device: w.push.phone('alex')});
+  assert.equal((await sam('/status')).notify, true);
+  assert.equal((await sam('/notify/test', {})).status, 200); assert.equal((await some(1)).to, 'sam');
+  const {movie} = await send({}), first = await some(2); assert.deepEqual([first.to, first.title, first.body], ['alex', `sam wants to watch ${movie.title}`, 'Open Off the Shelf to vote.']);
+  const next = (await answer(alex, false)).votes[0].movie.title; await answer(alex, true);
+  const back = await some(3); assert.deepEqual([back.to, back.title, back.tag], ['sam', `alex wants to watch ${next}`, first.tag], 'a no doesn’t bother anyone');
+  await answer(sam, true); const done = await some(4); assert.deepEqual([done.to, done.title, done.body], ['alex', `Tonight: ${next}`, 'sam said yes too.']);
+  for (const file of ['settings.json', 'sessions.json']) assert.ok(!JSON.stringify([await sam('/status'), await alex('/status')]).includes(JSON.parse(w.file('settings.json')).notifyKeys.private), file);
+});
+check('notifications: end with the session, when turned off, and when the phone says so', {}, async w => {
+  const {sam, alex, send} = await voteWorld(w), {got} = w.push, quiet = async n => { await new Promise(r => setTimeout(r, 150)); assert.equal(got.length, n); };
+  const phone = w.push.phone('alex'); await alex('/notify/on', {device: phone});
+  const again = await w.as('alex'); await again('/notify/on', {device: phone});           // the same phone, signed in again
+  await send({}); await soon(() => got.length, 1); await quiet(1);
+  await again('/notify/off', {}); await send({}); await quiet(1);
+  await again('/notify/on', {device: phone}); await later(w); await send({}); await soon(() => got.length, 2);
+  w.push.phones.get('/alex').status = 410; await send({}); await quiet(2); assert.equal((await again('/status')).notify, false);
+  w.push.phones.get('/alex').status = 201; await again('/notify/on', {device: phone}); await again('/logout', {}); await send({}); await quiet(2);
+  await alex('/notify/on', {device: phone}); await sam('/settings/remove', {id: (await alex('/status')).me.id}); assert.ok(!w.file('sessions.json').includes(phone.endpoint));
+});
+
+check('notifications: a blocked service is named, so it can be allowed', {env: {PUSH_URL: 'http://127.0.0.1:1/'}}, async w => {
+  await w.setUp(); await w.call('/notify/on', {device: {endpoint: 'http://127.0.0.1:1/x', keys: w.push.phone('sam').keys}});
+  const d = await w.call('/notify/test', {}); assert.equal(d.status, 502); assert.match(d.error, /couldn’t reach 127\.0\.0\.1:1.*Pi-hole/);
 });
 
 check('names', {}, async w => {

@@ -4,7 +4,8 @@ const LIFE = 12 * 3600e3;                     // a vote is forgotten this long a
 
 // saved: votes from before a restart. save: keeps them. visible, person: who may see whom.
 // lookUp(me, them, id): one movie. another(me, them, filters, rejected): the next one to try, as {movie, problem}.
-module.exports = ({saved, save, visible, person, lookUp, another, Fail}) => {
+// notify(person id, {title, body, tag}): tells their phones.
+module.exports = ({saved, save, visible, person, lookUp, another, notify, Fail}) => {
   // {id, people: [two ids], state: open | agreed | none, turn, movie, yes: [ids], filters, rejected: [{id, tmdb}], hidden: [ids], until}
   const votes = new Map(saved.map(v => [v.id, v])), busy = new Set();
   const keep = () => save([...votes.values()]);
@@ -26,6 +27,7 @@ module.exports = ({saved, save, visible, person, lookUp, another, Fail}) => {
     const them = person(otherId(v, me)), state = v.state !== 'open' ? v.state : v.turn === me.id ? 'yours' : 'theirs';
     return {id: v.id, with: {id: them.id, name: them.name}, state, wanted: state === 'yours' && v.yes.includes(them.id), movie: state === 'none' || (state === 'theirs' && !v.yes.includes(me.id)) ? null : v.movie};
   }
+  const wants = (v, me, them) => notify(them.id, {title: `${me.name} wants to watch ${v.movie.title}`, body: 'Open Off the Shelf to vote.', tag: v.id});
   const list = me => ({votes: mine(me).map(v => view(v, me))});
 
   async function send({to, movie, filters}, req, me){
@@ -37,6 +39,7 @@ module.exports = ({saved, save, visible, person, lookUp, another, Fail}) => {
     const v = {id: crypto.randomUUID(), people: [me.id, them.id], state: 'open', turn: them.id, movie: found, yes: [me.id], filters, rejected: [], hidden: []};
     votes.set(v.id, v);
     touch(v, {});
+    wants(v, me, them);
     return list(me);
   }
 
@@ -44,8 +47,10 @@ module.exports = ({saved, save, visible, person, lookUp, another, Fail}) => {
     const v = find(me, id), them = person(otherId(v, me));
     if (v.state !== 'open' || v.turn !== me.id || v.movie.id !== movie || busy.has(v.id)) throw new Fail(409, 'That vote has moved on.', {over: true});
     if (yes === true) {
-      if (v.yes.includes(them.id)) touch(v, {yes: [...v.yes, me.id], state: 'agreed'});
-      else touch(v, {yes: [me.id], turn: them.id});
+      if (v.yes.includes(them.id)) {
+        touch(v, {yes: [...v.yes, me.id], state: 'agreed'});
+        notify(them.id, {title: `Tonight: ${v.movie.title}`, body: `${me.name} said yes too.`, tag: v.id});
+      } else { touch(v, {yes: [me.id], turn: them.id}); wants(v, me, them); }
       return list(me);
     }
     busy.add(v.id);
