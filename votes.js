@@ -6,7 +6,7 @@ const LIFE = 12 * 3600e3;                     // a vote is forgotten this long a
 // lookUp(me, them, id): one movie. another(me, them, filters, rejected): the next one to try, as {movie, problem}.
 // notify(person id, {title, body, tag}): tells their phones.
 module.exports = ({saved, save, visible, person, lookUp, another, notify, Fail}) => {
-  // {id, people: [two ids], state: open | agreed | none, turn, movie, yes: [ids], filters, rejected: [{id, tmdb}], hidden: [ids], until}
+  // {id, people: [two ids], state: open | agreed | none | cleared, by: who cleared it, turn, movie, yes: [ids], filters, rejected: [{id, tmdb}], hidden: [ids], until}
   const votes = new Map(saved.map(v => [v.id, v])), busy = new Set();
   const keep = () => save([...votes.values()]);
   const touch = (v, changes) => { Object.assign(v, changes, {until: Date.now() + LIFE}); keep(); };
@@ -28,13 +28,13 @@ module.exports = ({saved, save, visible, person, lookUp, another, notify, Fail})
   // What one of the two gets to see. While the other is still looking, the movies they go through stay with them.
   function view(v, me){
     const them = person(otherId(v, me)), state = v.state !== 'open' ? v.state : v.turn === me.id ? 'yours' : 'theirs';
-    return {id: v.id, with: {id: them.id, name: them.name}, state, wanted: state === 'yours' && v.yes.includes(them.id), movie: state === 'none' || (state === 'theirs' && !v.yes.includes(me.id)) ? null : v.movie};
+    return {id: v.id, with: {id: them.id, name: them.name}, state, wanted: state === 'yours' && v.yes.includes(them.id), by: v.by, movie: state === 'none' || (state === 'theirs' && !v.yes.includes(me.id)) ? null : v.movie};
   }
   const wants = (v, me, them) => notify(them.id, {title: `${me.name} wants to watch ${v.movie.title}`, body: 'Open Off the Shelf to vote.', tag: v.id});
   const list = me => ({votes: mine(me).map(v => view(v, me))});
 
   // What a household key sees: every vote, without taking sides. Once anyone has cleared one away, it's gone from here.
-  const shared = () => current().filter(v => !v.hidden.length && v.people.every(id => !person(id).stale));
+  const shared = () => current().filter(v => v.state !== 'cleared' && !v.hidden.length && v.people.every(id => !person(id).stale));
   const everyone = () => ({votes: shared().map(v => ({id: v.id, people: v.people.map(id => ({id, name: person(id).name, yes: v.state === 'agreed' || v.yes.includes(id)})),
     state: v.state, turn: v.state === 'open' ? v.turn : null, movie: v.state === 'none' || !v.yes.length ? null : v.movie}))});
 
@@ -71,16 +71,15 @@ module.exports = ({saved, save, visible, person, lookUp, another, notify, Fail})
     return list(me);
   }
 
-  // Ends a vote for both. Once it's settled, it only clears it away for the one asking, unless that's the whole household.
+  // Ends a vote for both. Tonight's movie leaves a note for whoever didn't clear it, saying who did, until they've seen it.
   function end({id}, req, me){
-    if (req.household && !req.as) {
-      if (!shared().some(v => v.id === id)) throw new Fail(404, 'That vote has ended.', {over: true});
-      votes.delete(id); keep();
-      return everyone();
-    }
-    const v = find(me, id);
-    if (v.state === 'open' || v.hidden.length) { votes.delete(v.id); keep(); } else touch(v, {hidden: [me.id]});
-    return list(me);
+    const all = req.household && !req.as, v = all ? shared().find(x => x.id === id) : find(me, id);
+    if (!v) throw new Fail(404, 'That vote has ended.', {over: true});
+    const hidden = all ? [] : [...v.hidden, me.id];
+    if (v.state === 'agreed') touch(v, {state: 'cleared', by: all ? req.keyName : me.name, hidden});
+    else if (v.state === 'open' || all || hidden.length === v.people.length) { votes.delete(id); keep(); }
+    else touch(v, {hidden});
+    return all ? everyone() : list(me);
   }
 
   return {list, everyone, send, answer, end};

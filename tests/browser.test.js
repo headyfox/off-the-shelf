@@ -249,6 +249,10 @@ check('voting, from one screen to the other and back', {}, async w => {
   await alex.reload(); await alex.locator('#ask', {hasText: 'You and sam both said yes'}).waitFor(); await alex.locator('#later:enabled').click(); await ready(alex);
   await alex.getByRole('button', {name: 'Clear'}).click(); await alex.locator('#votes .vote').waitFor({state: 'detached'}); assert.equal(await alex.title(), 'Off the Shelf');
 
+  // sam is told that alex cleared it, once
+  await now(sam); await sam.locator('#cleared[open]', {hasText: 'alex cleared tonight’s movie'}).waitFor(); assert.match(await text(sam, '#clearedText'), new RegExp(`both said yes to ${second}`)); assert.equal(await sam.locator('#votes .vote').count(), 0);
+  await sam.locator('#clearedOk').click(); await sam.locator('#cleared').waitFor({state: 'hidden'}); await sam.waitForTimeout(300); await now(sam); await sam.waitForTimeout(300); assert.equal(await sam.locator('#cleared').isVisible(), false);
+
   // ending a vote while the other is looking at it
   await sam.locator('#send').click(); await bar(sam, 'Waiting for alex'); await alex.reload(); await voting(alex);
   await sam.getByRole('button', {name: 'End vote'}).click(); await sam.locator('#votes .vote').waitFor({state: 'detached'});

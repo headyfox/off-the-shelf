@@ -174,7 +174,7 @@ async function keyPerson(req, key){
   const owner = person(k.person), as = new URL(req.url, 'http://x').searchParams.get('as');
   if (k.household && !isAdmin(owner)) throw new Fail(401, 'Whoever made that key isn’t an administrator any more, so it stopped working.');
   if (Date.now() - k.used > 60 * MINUTE) { k.used = Date.now(); saveKeys(keys); }
-  req.household = !!k.household; req.as = as;
+  req.household = !!k.household; req.as = as; req.keyName = k.name;
   if (!as || as === owner.id) return owner;
   if (!k.household) throw new Fail(403, 'This key only works for the person who made it.');
   const member = household().find(x => x.id === as);
@@ -859,7 +859,7 @@ async function handle(req, res){
   if (p === '/api/status') return json(await status(req));
   if (!p.startsWith('/api/')) throw new Fail(404, 'Not found');
   const me = await need(req, false, !p.startsWith('/api/tmdb/'));      // everything below needs a signed-in person
-  if (p === '/api/votes') return json(req.household && !req.as ? votes.everyone() : votes.list(me));
+  if (p === '/api/votes') return json(req.household && !req.as ? votes.everyone() : req.keyName ? {votes: votes.list(me).votes.filter(v => v.state !== 'cleared')} : votes.list(me));      // the note about clearing is for the person, in the app
   if (p === '/api/options') return json(await filterOptions(url, me));
   const image = p.match(/^\/api\/(poster|backdrop)\/([0-9a-f-]{36})\/([0-9a-z-]{1,36})$/i);
   if (image) return picture(image[1], image[2], image[3], req.household && household().find(x => x.id === image[2]) || me, res);

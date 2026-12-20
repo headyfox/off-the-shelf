@@ -287,7 +287,8 @@ check('voting: a yes to the first movie settles it', {}, async w => {
   await later(w);
   assert.deepEqual([(await see(sam))[0].state, (await see(sam))[0].movie.id], ['agreed', movie.id], 'kept through a restart');
   assert.deepEqual((await sam('/votes/end', {id: v.id})).votes, []);
-  assert.equal((await see(alex)).length, 1, 'clearing it only clears it for you'); await alex('/votes/end', {id: v.id}); assert.equal(w.file('votes.json').trim(), '[]');
+  await later(w); const [note] = await see(alex); assert.deepEqual([note.state, note.by, note.movie.id], ['cleared', 'sam', movie.id], 'alex is told who cleared it');
+  assert.deepEqual((await alex('/votes/end', {id: v.id})).votes, []); assert.equal(w.file('votes.json').trim(), '[]');
 });
 check('voting: a no brings another movie, and the one they like goes back', {}, async w => {
   const {sam, alex, see, send, answer} = await voteWorld(w), {movie} = await send({genre: 'Comedy', unwatched: true}), seen = [movie.id];
@@ -423,9 +424,9 @@ check('a key for everyone works for whoever picks together, and nobody else', {}
   await sam('/votes/answer', {id: v.id, movie: next.movie.id, yes: true});
   [v] = await votes(); assert.deepEqual([v.state, v.turn, v.movie.id, v.people.every(p => p.yes)], ['agreed', null, next.movie.id, true]);
 
-  await alex('/votes/end', {id: v.id}); assert.deepEqual(await votes(), [], 'cleared by either'); assert.equal((await see(sam)).length, 1, 'but sam still has it in the app');
+  await alex('/votes/end', {id: v.id}); assert.deepEqual(await votes(), [], 'cleared by either'); assert.deepEqual((await see(sam)).map(x => [x.state, x.by]), [['cleared', 'alex']], 'sam is told in the app'); assert.deepEqual((await ha('/votes?as=' + ids.sam)).votes, [], 'but other apps just see it gone');
   await ha('/votes/send?as=' + ids.alex, {...body, to: ids.sam}); [v] = await votes(); await ha('/votes/answer?as=' + ids.sam, {id: v.id, movie: movie.id, yes: true});
-  assert.deepEqual((await ha('/votes/end', {id: v.id})).votes, []); assert.deepEqual([await see(sam), await see(alex)], [[], []], 'cleared there, it’s cleared for both'); assert.equal((await ha('/votes/end', {id: v.id})).over, true);
+  assert.deepEqual((await ha('/votes/end', {id: v.id})).votes, []); for (const call of [sam, alex]) { assert.deepEqual((await see(call)).map(x => [x.state, x.by]), [['cleared', 'Home Assistant']], 'both are told'); await call('/votes/end', {id: v.id}); } assert.equal(w.file('votes.json').trim(), '[]'); assert.equal((await ha('/votes/end', {id: v.id})).over, true);
 
   let d; do d = await ha('/pick?as=' + ids.alex, {}); while (!d.movie.poster); assert.equal((await fetch(`${w.url}/${d.movie.poster}`, {headers: {Authorization: 'Bearer ' + key}})).status, 200);
   assert.equal((await fetch(`${w.url}/api/poster/${k}/${d.movie.id}`, {headers: {Authorization: 'Bearer ' + key}})).status, 404);

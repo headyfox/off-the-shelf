@@ -160,7 +160,7 @@ Send the key as `Authorization: Bearer YOUR-KEY`. These may still change before 
 | `POST /api/votes/answer` | Answers a vote: `{"id": "VOTE-ID", "movie": "MOVIE-ID", "yes": true}` |
 | `POST /api/votes/end` | Ends a vote: `{"id": "VOTE-ID"}` |
 
-With a key for everyone, add `?as=PERSON-ID` to act as someone, such as `POST /api/pick?as=PERSON-ID`. Sending and answering need it. Without it, `GET /api/votes` lists every vote with whose turn it is, until either person clears it, and `POST /api/votes/end` clears it for both.
+With a key for everyone, add `?as=PERSON-ID` to act as someone, such as `POST /api/pick?as=PERSON-ID`. Sending and answering need it. Without it, `GET /api/votes` lists every vote with whose turn it is.
 
 Send `Content-Type: application/json` with the `POST` ones. Picture addresses in the answers need the key too, unless they start with `https`.
 
