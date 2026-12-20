@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - Search for a movie by name, in your library and on your streaming services
 - Send two or three movies to choose from. They're saved to your account until you send them
