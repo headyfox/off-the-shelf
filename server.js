@@ -556,7 +556,7 @@ async function moviesFor(me, people, fresh){
 }
 
 /* ---------- picking ---------- */
-const {catalog, choose, onStreaming} = picker((route, params) => tmdb(route, params));
+const {catalog, choose, onStreaming, search: searchStreaming} = picker((route, params) => tmdb(route, params));
 const streaming = () => settings.tmdbKey && settings.services.length ? {region: settings.region, services: settings.services} : null;
 
 async function filterOptions(url, me){
@@ -586,6 +586,24 @@ async function pick({who, filters}, req, me){
   return answer;
 }
 
+// Finds a movie by name, in the libraries of everyone who shares and on their services: {movies, trouble}
+// also: services that have a movie from the library too. A movie with no services isn't on any of them, and comes last.
+async function findMovies(url, me){
+  const typed = (url.searchParams.get('q') || '').slice(0, 100), people = visible(me), stream = streaming(), by = new Map();
+  if (typed.trim().length < 2) return {movies: [], trouble: ''};
+  const [movies, online] = await Promise.all([moviesFor(me, people), stream ? searchStreaming(typed, stream).catch(err => { if (!(err instanceof Fail)) throw err; return err; }) : []]);
+  for (const m of movies) if (m.tmdb && !by.has(m.tmdb)) by.set(m.tmdb, m);
+  const rows = new Map(picker.searchLibrary(movies, typed).slice(0, 40).map(({m, fits}) => [m, {movie: describe(m, people.length), also: [], fits, place: 99}]));
+  if (!(online instanceof Fail)) online.forEach(({m, fits}, place) => {
+    const mine = by.get(m.tmdb), row = mine && rows.get(mine);
+    if (row) Object.assign(row, {place, also: m.services});
+    else rows.set(mine || m, {movie: describe(mine || m, people.length), also: mine ? m.services : [], fits, place});
+  });
+  const missing = r => r.movie.services?.length === 0;
+  const sorted = [...rows.values()].sort((a, b) => missing(a) - missing(b) || b.fits - a.fits || a.place - b.place);
+  return {movies: sorted.slice(0, 24).map(r => ({...r.movie, also: r.also})), trouble: online instanceof Fail ? online.message : ''};
+}
+
 // A movie as the browser gets it. "from" is who has it, when not everyone watching does.
 function describe(m, watching){
   const {id, tmdb, title, year, minutes, rating, overview, trailers, services} = m, facts = {id, tmdb, title, year, minutes, rating, overview, trailers};
@@ -595,13 +613,13 @@ function describe(m, watching){
     poster: image('poster', m.poster), backdrop: image('backdrop', m.backdrop)};
 }
 
-async function picture(kind, who, id, me, res){
+async function picture(kind, who, id, me, res, small){
   const l = library(seen(me, who));
   let r;
   if (l.type === 'plex') {
     r = await fetch(`${l.server}/library/metadata/${id}/${kind === 'backdrop' ? 'art' : 'thumb'}`, {headers: {...plexHeaders(l.token), Accept: 'image/*'}, signal: AbortSignal.timeout(20000)})
       .catch(() => { throw new Fail(404, 'No poster'); });
-  } else r = await media(l.type, l.server, `/Items/${id}/Images/${kind === 'backdrop' ? 'Backdrop/0?maxWidth=1920&quality=85' : 'Primary?maxWidth=1000&quality=90'}`, l);
+  } else r = await media(l.type, l.server, `/Items/${id}/Images/${kind === 'backdrop' ? 'Backdrop/0?maxWidth=1920&quality=85' : `Primary?maxWidth=${small ? 200 : 1000}&quality=90`}`, l);
   const type = r.headers.get('content-type') || '';
   if (!r.ok || !type.startsWith('image/')) throw new Fail(404, 'No poster');
   res.writeHead(200, {'Content-Type': type, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox'});
@@ -808,7 +826,7 @@ const POST = {
 };
 
 const PAGES = {'/': 'index.html', '/signin': 'signin.html', '/setup': 'setup.html', '/settings': 'settings.html'};
-for (const f of ['style.css', 'picker.css', 'forms.css', 'common.js', 'index.js', 'votes.js', 'device.js', 'sw.js', 'app.webmanifest', 'signin.js', 'setup.js', 'settings.js', 'tmdb.svg', 'logo.svg', 'icon.svg', 'touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-mask.png', 'badge.png']) PAGES['/' + f] = f;
+for (const f of ['style.css', 'picker.css', 'forms.css', 'common.js', 'index.js', 'votes.js', 'search.js', 'device.js', 'sw.js', 'app.webmanifest', 'signin.js', 'setup.js', 'settings.js', 'tmdb.svg', 'logo.svg', 'icon.svg', 'touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-mask.png', 'badge.png']) PAGES['/' + f] = f;
 const TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json'};
 const PAGE_HEADERS = {
   'Cache-Control': 'no-cache', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
@@ -860,9 +878,10 @@ async function handle(req, res){
   if (!p.startsWith('/api/')) throw new Fail(404, 'Not found');
   const me = await need(req, false, !p.startsWith('/api/tmdb/'));      // everything below needs a signed-in person
   if (p === '/api/votes') return json(req.household && !req.as ? votes.everyone() : req.keyName ? {votes: votes.list(me).votes.filter(v => v.state !== 'cleared')} : votes.list(me));      // the note about clearing is for the person, in the app
+  if (p === '/api/search') return json(await findMovies(url, me));
   if (p === '/api/options') return json(await filterOptions(url, me));
   const image = p.match(/^\/api\/(poster|backdrop)\/([0-9a-f-]{36})\/([0-9a-z-]{1,36})$/i);
-  if (image) return picture(image[1], image[2], image[3], req.household && household().find(x => x.id === image[2]) || me, res);
+  if (image) return picture(image[1], image[2], image[3], req.household && household().find(x => x.id === image[2]) || me, res, url.searchParams.has('small'));
   if (p === '/api/trailer') return json(await trailer(url));
   if (p.startsWith('/api/tmdb/') && TMDB_OPEN.test(p.slice(9))) return json(await tmdb(p.slice(9), url.searchParams));
   throw new Fail(404, 'Not found');

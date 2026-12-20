@@ -319,3 +319,24 @@ check('keys for other apps, and failed sign-ins', {}, async w => {
   await page.locator('#keys').getByRole('button', {name: 'Cancel'}).click(); assert.equal(await works(), 200, 'asks first');
   await page.locator('#keys').getByRole('button', {name: 'Yes, cancel Home Assistant'}).click(); await page.locator('#keys li').waitFor({state: 'detached'}); assert.equal(await works(), 401);
 });
+
+check('searching for a movie and sending it', {}, async w => {
+  await w.setUp(); const alexApi = await w.as('alex'); await w.call('/me', {share: true}); await alexApi('/me', {share: true});
+  await w.call('/settings/tmdb', {key: 'tmdb-key'}); await w.call('/settings/services', {region: 'US', services: [{id: 8, name: 'Netflix'}]});
+  const page = await device(w, {viewport: {width: 390, height: 780}}); await signIn(page, 'sam'); await ready(page); await page.evaluate(() => store.set('noNotify', true));
+  let searches = 0; page.on('request', r => { if (r.url().includes('/api/search')) searches++; });
+  await page.locator('#searchButton').click(); await page.locator('#searchText').pressSequentially(title(3), {delay: 20});
+  const first = page.locator('#searchResults .result').first(); await first.filter({hasText: title(3)}).waitFor(); assert.ok(searches <= 2, 'waits for a pause in typing');
+  assert.match(await first.innerText(), /On Jellyfin/); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  await first.click(); await ready(page); assert.equal(await text(page, '#title'), title(3)); assert.match(await text(page, '#facts'), /on Jellyfin/);
+  await page.locator('#send').click(); await page.locator('#votes .vote', {hasText: `Waiting for alex to vote on ${title(3)}`}).waitFor();
+  await page.locator('#pick').click(); await ready(page); assert.notEqual(await text(page, '#title'), title(3), 'picking carries on');
+
+  await page.locator('#searchButton').click(); assert.equal(await page.locator('#searchText').inputValue(), title(3), 'the last search is still there');
+  await page.locator('#searchText').fill('nothing like this'); await page.locator('#searchSays', {hasText: 'Nothing found'}).waitFor(); assert.equal(await page.locator('.result').count(), 0);
+  await page.locator('#searchText').fill(title(5002)); const off = page.locator('.result.missing').first(); await off.waitFor(); assert.match(await off.innerText(), /Not on your services/);
+  await off.click(); await ready(page); assert.match(await text(page, '#facts'), /not on your services/); assert.equal(await page.locator('#send').isVisible(), false); assert.equal(await text(page, '#open'), 'See it on TMDB');
+  await page.route('**/api/search*', r => r.abort()); await page.locator('#searchButton').click(); await page.locator('#searchText').fill('jury'); await page.locator('#searchSays', {hasText: 'Can’t reach'}).waitFor();
+  await page.unroute('**/api/search*'); await page.locator('#searchText').press('Enter'); await page.locator('.result').first().waitFor();
+  await page.locator('#searchClose').click(); await page.locator('#search').waitFor({state: 'hidden'});
+});

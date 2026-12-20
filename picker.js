@@ -65,6 +65,26 @@ function chooseLibrary(pool, seen){
   return m;
 }
 
+/* ---------- searching by name ---------- */
+// So "amelie" finds Amélie, and "spider man" finds Spider-Man.
+const plain = s => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/&/g, ' and ').replace(/['’.]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const bare = s => s.replace(/^(the|a|an) (?=.)/, '');
+// How well a title fits what was typed: 0 is not at all. Every word typed has to start a word in the title.
+function fit(title, typed){
+  const t = plain(title), q = plain(typed);
+  if (!q) return 0;
+  if (t === q || bare(t) === bare(q)) return 4;
+  if (bare(t).startsWith(bare(q))) return 3;
+  const words = t.split(' ');
+  return q.split(' ').every(w => words.some(x => x.startsWith(w))) ? 2 : 0;
+}
+// "dune 1984" means the one from 1984, but "blade runner 2049" is just a title.
+const withYear = typed => { const m = /^(.+?)[\s(]+((?:18|19|20)\d\d)\)?$/.exec(typed.trim()); return m && {name: m[1], year: +m[2]}; };
+function searchLibrary(movies, typed){
+  const y = withYear(typed);
+  return movies.map(m => ({m, fits: Math.max(fit(m.title, typed), y && m.year === y.year ? fit(m.title, y.name) : 0)})).filter(x => x.fits).sort((a, b) => b.fits - a.fits || b.m.year - a.m.year);
+}
+
 /* ---------- streaming ---------- */
 const KEEP = 3600e3;
 module.exports = tmdb => {
@@ -103,15 +123,36 @@ module.exports = tmdb => {
     return c;
   }
 
-  // TMDB can match a movie that your service only rents, so check each pick before showing it.
-  async function verify(m, {region, services}){
+  // Everything about one movie. services: which of yours have it, not counting any that only rent it.
+  async function lookAt(m, {region, services}){
     const d = await ask('/movie/' + m.tmdb, {append_to_response: 'watch/providers,release_dates'});
     m = {...fromTmdb({...d, id: m.tmdb}), ...m};
     const here = d['watch/providers']?.results?.[region] || {}, mine = new Set(services.map(x => x.id));
     const on = [...new Set(['flatrate', 'free', 'ads'].flatMap(k => here[k] || []).filter(x => mine.has(x.provider_id)).map(x => x.provider_name))];
-    if (!on.length) return null;
     const rating = d.release_dates?.results?.find(x => x.iso_3166_1 === region)?.release_dates.map(x => x.certification).find(Boolean) || '';
-    return {...m, minutes: d.runtime || 0, genres: (d.genres || []).map(g => g.name), rating, services: on, link: here.link || `https://www.themoviedb.org/movie/${m.tmdb}/watch?locale=${region}`};
+    return {...m, minutes: d.runtime || 0, genres: (d.genres || []).map(g => g.name), rating, services: on, link: on.length && here.link || `https://www.themoviedb.org/movie/${m.tmdb}${on.length ? '/watch?locale=' + region : ''}`};
+  }
+  // TMDB can match a movie that your service only rents, so check each pick before showing it.
+  const verify = async (m, stream) => { const full = await lookAt(m, stream); return full.services.length ? full : null; };
+
+  // What TMDB finds for a name, best first, with which of your services have each one. Kept for an hour, because people type and delete.
+  const searches = new Map(), kept = new Map();
+  const remember = (map, key, most, make) => {
+    let x = map.get(key);
+    if (!x || x.until < Date.now()) {
+      if (map.size >= most) map.clear();
+      map.set(key, x = {until: Date.now() + KEEP, value: make()});
+      x.value.catch(() => { if (map.get(key) === x) map.delete(key); });
+    }
+    return x.value;
+  };
+  async function search(typed, stream){
+    const ids = stream.region + stream.services.map(x => x.id), find = q => remember(searches, JSON.stringify(q), 500, async () => (await ask('/search/movie', {include_adult: false, ...q})).results.map(fromTmdb));
+    const y = withYear(typed);
+    let results = await find({query: plain(typed)});
+    if (y && !results.some(m => fit(m.title, typed) > 2)) results = [...await find({query: plain(y.name), year: y.year}), ...results];
+    results = [...new Map(results.map(m => [m.id, m])).values()].slice(0, 12);
+    return Promise.all(results.map(async m => ({m: await remember(kept, ids + ' ' + m.id, 2000, () => lookAt(m, stream)), fits: Math.max(1, fit(m.title, typed), y && m.year === y.year ? fit(m.title, y.name) : 0)})));
   }
 
   // skip: TMDB ids to leave out. gone: true once nobody is waiting for the answer, so nothing is marked as shown for them.
@@ -160,6 +201,6 @@ module.exports = tmdb => {
   // One movie by its TMDB id, if it's on these services.
   const onStreaming = (id, stream) => verify({tmdb: id}, stream);
 
-  return {catalog, choose, onStreaming};
+  return {catalog, choose, onStreaming, search};
 };
-Object.assign(module.exports, {fromLibrary, combine, cleanFilters, matches, places, options, chooseLibrary});
+Object.assign(module.exports, {fromLibrary, combine, cleanFilters, matches, places, options, chooseLibrary, searchLibrary});

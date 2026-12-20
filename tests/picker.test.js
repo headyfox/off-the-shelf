@@ -31,6 +31,15 @@ test('where to look', () => {
   assert.deepEqual(picker.places({where: ['8']}, null), {library: true, streaming: null});
 });
 
+test('searching the library by name', () => {
+  const list = ['Amélie', 'The Spider-Man Story', 'Spider', 'Ocean’s Eleven', 'Fast & Loud', '1917', 'Blade Runner 2049', 'Blade Runner', 'Her Night Out', 'Other Night'].map((title, i) => lib(i, {title, year: 2000 + i}));
+  const find = q => picker.searchLibrary([...list, lib('d1', {title: 'Dune', year: 1984}), lib('d2', {title: 'Dune', year: 2021})], q).map(x => `${x.m.title} ${x.m.year}`);
+  assert.deepEqual(find('amelie'), ['Amélie 2000']); assert.deepEqual(find('spider man'), ['The Spider-Man Story 2001']); assert.deepEqual(find('SPIDER'), ['Spider 2002', 'The Spider-Man Story 2001'], 'exact first');
+  assert.deepEqual(find('oceans'), ['Ocean’s Eleven 2003']); assert.deepEqual(find('fast and'), ['Fast & Loud 2004']); assert.deepEqual(find('1917'), ['1917 2005']);
+  assert.deepEqual(find('blade runner 2049'), ['Blade Runner 2049 2006']); assert.deepEqual(find('dune 1984'), ['Dune 1984']); assert.deepEqual(find('dune (2021)'), ['Dune 2021']); assert.deepEqual(find('dune'), ['Dune 2021', 'Dune 1984']);
+  assert.deepEqual(find('her'), ['Her Night Out 2008'], 'not the middle of “Other”'); for (const none of ['', '  ', '!!', 'zzz']) assert.deepEqual(find(none), []);
+});
+
 test('nothing repeats until everything has come up, and never twice in a row', () => {
   const pool = [1, 2, 3, 4].map(i => lib(i)), seen = new Set(), order = Array.from({length: 400}, () => picker.chooseLibrary(pool, seen).id);
   for (let i = 0; i < 400; i += 4) assert.equal(new Set(order.slice(i, i + 4)).size, 4);

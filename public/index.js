@@ -54,7 +54,7 @@ async function loadPerson(){
   const id = ++run, w = who;                  // abandons any pick for the previous person
   waiting?.abort();
   $('retry').hidden = true; $('result').hidden = true; $('filters').hidden = true; $('pick').disabled = true;
-  found = current = null;
+  found = current = null; $('searchButton').disabled = true;
   say('Loading movies…', 'busy');
   let choices;
   try { choices = await api('/options?who=' + w); } catch (err) { if (id === run) loadFailed(err); return; }
@@ -171,7 +171,7 @@ async function pickOne(changed){
   try {
     const answer = await api('/pick', {who, filters: chosen()}, waiting.signal);
     if (id !== run) return;
-    found = answer;
+    found = answer; $('searchButton').disabled = false;
     if (changed) { showCount(); $('pick').disabled = true; }
     if (answer.movie) {
       if (!await present(answer.movie, id)) return;
@@ -249,16 +249,17 @@ function showArt(img){
   setTimeout(() => old.forEach(x => { if (x.src.startsWith('blob:')) URL.revokeObjectURL(x.src); x.remove(); }), img ? 650 : 0);   // after the new one has faded in
 }
 
+const and = list => list.length > 2 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list.join(' and ');
 function show(m, art){
   trailerId = null; $('trailerButton').hidden = true;
   showArt(art);
 
-  const min = m.minutes, h = Math.floor(min / 60), label = app.profiles[0].label, where = m.services ? m.services.join(' and ') : label;
+  const min = m.minutes, h = Math.floor(min / 60), label = app.profiles[0].label, where = and(m.services || [label, ...(m.also || [])]), missing = m.services?.length === 0;
   $('title').textContent = m.title; $('title').className = m.title.length > 26 ? 'long' : '';
-  $('facts').textContent = [m.year, min && (h ? `${h}h ${min % 60}m` : `${min}m`), m.rating, m.from ? `on ${m.from}’s ${where}` : `on ${where}`,
-    m.watched && (vote || who === 'together' ? 'watched by ' + m.seenBy.join(' and ') : 'watched before')].filter(Boolean).join(', ');
+  $('facts').textContent = [m.year, min && (h ? `${h}h ${min % 60}m` : `${min}m`), m.rating, missing ? 'not on your services' : m.from ? `on ${m.from}’s ${where}` : `on ${where}`,
+    m.watched && (vote || who === 'together' || m.searched && others().length ? 'watched by ' + m.seenBy.join(' and ') : 'watched before')].filter(Boolean).join(', ');
   $('overview').textContent = m.overview || 'No description available.';
-  $('open').textContent = m.services ? 'Where to stream it' : `Open in ${label}`;
+  $('open').textContent = missing ? 'See it on TMDB' : m.services ? 'Where to stream it' : `Open in ${label}`;
   $('open').href = m.link;
   $('result').hidden = false;
 }

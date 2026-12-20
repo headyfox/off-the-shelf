@@ -16,7 +16,7 @@
 <main id="app">
   <header>
     <fieldset id="who" aria-label="Who’s watching" hidden></fieldset>
-    <nav><a class="pill" href="settings">Settings</a></nav>
+    <nav><button class="pill" id="searchButton" disabled>Search</button><a class="pill" href="settings">Settings</a></nav>
   </header>
   <div id="votes" role="status"></div>
   <div class="stage">
@@ -49,6 +49,13 @@
   <p id="credit" hidden><a href="https://www.themoviedb.org" target="_blank" rel="noopener"><img src="/tmdb.svg" alt="TMDB" width="50" height="36"></a><span>Streaming availability from JustWatch. Movie details from <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.</span></p>
 </main>
 
+<dialog id="search" aria-labelledby="searchLabel">
+  <form id="searchForm" role="search"><label id="searchLabel" for="searchText">Find a movie</label>
+    <div class="row"><input type="search" id="searchText" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" maxlength="100"><button type="button" class="quiet" id="searchClose">Close</button></div></form>
+  <p id="searchSays" role="status"></p>
+  <ul id="searchResults"></ul>
+</dialog>
+
 <dialog id="share" aria-labelledby="shareTitle">
   <h2 id="shareTitle">Pick together?</h2>
   <p>You can pick movies with the other people here who say yes. You’ll each be able to see which movies the other has watched. An administrator can also connect a shared app, such as Home Assistant, that picks and votes for everyone who says yes.</p>
@@ -76,6 +83,7 @@
 <script src="common.js"></script>
 <script src="device.js"></script>
 <script src="index.js"></script>
+<script src="search.js"></script>
 <script src="votes.js"></script>
 </body>
 </html>
