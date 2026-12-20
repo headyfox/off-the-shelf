@@ -6,7 +6,7 @@ const voteKey = v => `${v.id} ${v.state} ${v.movie?.id}`;
 /* ---------- sending ---------- */
 function offerToSend(){
   const list = others(), sent = votes.some(v => v.state === 'theirs' && v.movie?.id === current?.id);
-  $('send').hidden = !list.length || !current;
+  $('send').hidden = !list.length || !current || current.services?.length === 0;      // nowhere to watch it, so nothing to vote on
   $('send').disabled = sent;
   $('send').textContent = sent ? 'Sent' : list.length === 1 ? `Send to ${list[0].name}` : 'Send to…';
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Search for a movie by name, in your library and on your streaming services
+
 ## 0.4.0
 
 - Administrators can make a key that works for everyone who picks together, for a shared Home Assistant

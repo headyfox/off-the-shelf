@@ -118,6 +118,11 @@ const tmdbServer = () => ({start: () => listen(({p, q, send}) => {
     const hulu = q.with_watch_providers === '15', total = hulu ? 60 : 900, start = (q.page - 1) * 20;
     return send({total_results: total, results: Array.from({length: Math.min(20, total - start)}, (_, k) => { const i = 5001 + (start + k) * (hulu ? 6 : 1), m = movie(i); return {id: i, title: m.title, release_date: `${m.year}-03-04`, overview: PLOT, vote_average: 6.8, poster_path: null}; })});
   }
+  if (p === '/search/movie') {                 // the library's movies have ids from 1000, and the rest are only online
+    const words = q.query.toLowerCase().split(' '), ids = [...Array.from({length: 620}, (_, i) => [i, 1000 + i]), ...Array.from({length: 900}, (_, i) => [5001 + i, 5001 + i])];
+    const hits = ids.filter(([i]) => words.every(w => title(i).toLowerCase().includes(w)) && (!q.year || movie(i).year === +q.year));
+    return send({total_results: hits.length, results: hits.slice(0, 20).map(([i, id]) => ({id, title: title(i), release_date: `${movie(i).year}-03-04`, overview: PLOT, poster_path: null}))});
+  }
   const i = +p.split('/')[2], m = movie(i);
   if (p.endsWith('/videos')) return send({results: i % 3 ? [{site: 'YouTube', type: 'Clip', key: 'a-clip-only'}] : [{site: 'Vimeo', type: 'Trailer', key: '123'}, {site: 'YouTube', type: 'Trailer', official: false, key: 'fan-trailer'}, {site: 'YouTube', type: 'Trailer', official: true, key: video('tmd', i)}]});
   send({id: i, title: m.title, release_date: `${m.year}-03-04`, overview: PLOT, poster_path: null, runtime: m.minutes, genres: [{name: m.genre}], release_dates: {results: []}, 'watch/providers': {results: {US: {link: `https://www.themoviedb.org/movie/${i}/watch?locale=US`, [i % 2 ? 'flatrate' : 'rent']: [{provider_id: 8, provider_name: 'Netflix'}, ...(i % 6 === 3 ? [{provider_id: 15, provider_name: 'Hulu'}] : [])]}}}});

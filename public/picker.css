@@ -109,3 +109,24 @@ header{padding:26px clamp(16px,3vw,40px)}
 .voting #who,.voting #filters,.voting #pick,.voting #send,.voting #retry{display:none}
 #sendTo h2{margin-bottom:20px}
 #sendCancel{display:block;margin-top:12px}
+
+/* searching */
+#searchButton{border:0;font:inherit;line-height:44px;color:#fff;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+#searchButton:disabled{opacity:.5;cursor:default}
+#search{width:min(640px,calc(100vw - 24px));height:min(760px,calc(100dvh - 24px));max-height:none;padding:22px clamp(14px,3vw,28px) 0;overflow:auto;margin:12px auto auto}
+#searchForm{position:sticky;top:-22px;z-index:1;margin:-22px 0 0;padding:22px 0 12px;background:var(--bg)}
+#searchForm label{margin:0 0 8px;font-size:22px;font-weight:700}
+#searchForm .row{display:flex;align-items:center;gap:16px}
+#searchForm input{margin:0;min-width:0}
+#searchSays{margin:0;color:var(--soft)}
+#searchSays:not(:empty){padding:8px 0 16px}
+#searchResults{list-style:none;margin:0;padding:0 0 16px}
+.result{display:flex;align-items:center;gap:16px;width:100%;padding:8px;border:0;border-radius:8px;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.result:hover{background:var(--fill)}
+.result:hover,.result:hover small{color:var(--ink)}
+.result strong,.result small{display:block;overflow-wrap:anywhere}
+.result small{margin-top:2px;color:var(--soft);font-size:16px}
+.thumb-poster{flex:none;width:52px;height:78px;border-radius:4px;overflow:hidden;background:#2a2e36}
+.thumb-poster img{width:100%;height:100%;object-fit:cover;display:block}
+.missing{opacity:.75}
+.voting #searchButton{display:none}

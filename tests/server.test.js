@@ -99,7 +99,7 @@ check('nothing is given away before signing in', {}, async w => {
   const out = {'X-Session': ''}, s = await w.call('/status', null, out);
   assert.deepEqual(s, {ready: true, signedIn: false, label: 'Jellyfin', type: 'jellyfin', needsHttps: false, status: 200});
   for (const session of ['', 'x', w.session.slice(1), '__proto__', 'constructor'])
-    for (const route of ['/votes', '/options?who=' + id, `/poster/${id}/1`, `/backdrop/${id}/1`, '/trailer?ids=lib00000004', '/tmdb/discover/movie', '/nope']) {
+    for (const route of ['/votes', '/search?q=jury', '/options?who=' + id, `/poster/${id}/1`, `/backdrop/${id}/1`, '/trailer?ids=lib00000004', '/tmdb/discover/movie', '/nope']) {
       const d = await w.call(route, null, {'X-Session': session});
       assert.equal(d.status, 401, route); assert.equal(d.login, true);
     }
@@ -382,6 +382,31 @@ check('notifications: end with the session, when turned off, and when the phone 
 check('notifications: a blocked service is named, so it can be allowed', {env: {PUSH_URL: 'http://127.0.0.1:1/'}}, async w => {
   await w.setUp(); await w.call('/notify/on', {device: {endpoint: 'http://127.0.0.1:1/x', keys: w.push.phone('sam').keys}});
   const d = await w.call('/notify/test', {}); assert.equal(d.status, 502); assert.match(d.error, /couldn’t reach 127\.0\.0\.1:1.*Pi-hole/);
+});
+
+/* ---------- searching ---------- */
+const {title} = require('./mocks.js');
+check('search: the library alone', {}, async w => {
+  await w.setUp(); const find = async q => { const d = await w.call('/search?q=' + encodeURIComponent(q)); assert.equal(d.status, 200, d.error); return d.movies; };
+  const [m] = await find(title(3)); assert.equal(m.title, title(3)); assert.equal(m.services, null); assert.deepEqual(m.also, []); assert.ok(m.link.includes(m.id)); assert.deepEqual(await find('x'), []); assert.deepEqual(await find('no such movie'), []);
+  assert.ok((await find('the')).length <= 24);
+  await pick(w.call, (await w.call('/status')).me.id); const shown = w.file('shown.json'); await find('jury'); assert.equal(w.file('shown.json'), shown, 'searching doesn’t use up a pick');
+});
+check('search: the library and streaming together, with where each movie is', {}, async w => {
+  const {sam, alex, ids} = await voteWorld(w);
+  await sam('/settings/tmdb', {key: 'tmdb-key'}); await sam('/settings/services', {region: 'US', services: [{id: 8, name: 'Netflix'}, {id: 15, name: 'Hulu'}]});
+  const {movies, trouble} = await sam('/search?q=jury'); assert.equal(trouble, '');
+  const kind = m => m.services ? (m.services.length ? 'streaming' : 'missing') : 'library', kinds = movies.map(kind);
+  assert.ok(kinds.includes('library')); assert.equal(new Set(movies.map(m => m.tmdb)).size, movies.length, 'nothing twice');
+  for (const m of movies.filter(m => !m.services && m.also.length)) assert.equal(m.tmdb % 2, 1, 'also on a service, not just to rent');
+  assert.ok(movies.some(m => !m.services && m.also.includes('Netflix')));
+  const name = title(5002), all = (await sam('/search?q=' + encodeURIComponent(name))).movies, online = all.filter(m => +m.tmdb > 5000);
+  assert.ok(online.length); for (const m of online) assert.equal(m.services.length > 0, m.tmdb % 2 === 1); assert.equal(kinds.lastIndexOf('library') < kinds.indexOf('missing') || !kinds.includes('missing'), true);
+  const on = online.find(m => m.services.length) || (await sam('/search?q=' + encodeURIComponent(title(5003)))).movies.find(m => m.services?.length);
+  assert.equal((await sam('/votes/send', {to: ids.alex, movie: on.id, filters: {}})).status, 200); assert.equal((await alex('/votes')).votes[0].movie.title, on.title);
+  const off = online.find(m => !m.services.length); if (off) assert.equal((await sam('/votes/send', {to: ids.alex, movie: off.id, filters: {}})).status, 404);
+  const file = JSON.parse(w.file('settings.json')); await w.down(); fs.writeFileSync(path.join(w.data, 'settings.json'), JSON.stringify({...file, tmdbKey: 'expired'})); await w.up();
+  const d = await sam('/search?q=jury'); assert.match(d.trouble, /didn’t accept the key/); assert.ok(d.movies.length && d.movies.every(m => !m.services), 'the library still works');
 });
 
 /* ---------- keys and the sign-in log ---------- */
