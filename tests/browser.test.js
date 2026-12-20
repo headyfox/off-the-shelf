@@ -340,3 +340,35 @@ check('searching for a movie and sending it', {}, async w => {
   await page.unroute('**/api/search*'); await page.locator('#searchText').press('Enter'); await page.locator('.result').first().waitFor();
   await page.locator('#searchClose').click(); await page.locator('#search').waitFor({state: 'hidden'});
 });
+
+check('sending several movies to choose from', {}, async w => {
+  await w.setUp(); const alexApi = await w.as('alex'); await w.call('/me', {share: true}); await alexApi('/me', {share: true});
+  const sam = await device(w), alex = await device(w, {viewport: {width: 390, height: 780}, hasTouch: true}), now = page => page.evaluate(() => check());
+  for (const page of [sam, alex]) { await page.waitForURL('**/signin'); await page.evaluate(() => store.set('noNotify', true)); }
+  await signIn(sam, 'sam'); await ready(sam);
+  const pickByName = async n => { await sam.locator('#searchButton').click(); await sam.locator('#searchText').fill(title(n)); await sam.locator('.result', {hasText: title(n)}).first().click(); await sam.locator('#title', {hasText: title(n)}).waitFor(); await ready(sam); };
+  const add = async n => { await pickByName(n); await sam.locator('#add').click(); await sam.locator('#add', {hasText: 'Added as an option'}).waitFor(); };
+  for (const n of [3, 7, 12]) await add(n);
+  assert.equal(await sam.locator('.aside .chip').count(), 3); await pickByName(20); assert.equal(await sam.locator('#add').isVisible(), false, 'three is the most');
+  await sam.reload(); await ready(sam); assert.equal(await sam.locator('.aside .chip').count(), 3, 'still there later');
+  await sam.getByRole('button', {name: `Remove ${title(12)}`}).click(); await sam.getByRole('button', {name: 'Send both to alex'}).click();
+  await sam.locator('#votes .vote', {hasText: `Waiting for alex to choose from ${title(3)} and ${title(7)}`}).waitFor(); assert.equal(await sam.locator('.aside').count(), 0);
+
+  await signIn(alex, 'alex'); await alex.locator('#options').waitFor(); assert.equal(await text(alex, '#optionsTitle'), 'sam has 2 ideas for tonight'); assert.equal(await alex.locator('#optionsList .result').count(), 2);
+  assert.equal(await alex.locator('#result').isVisible(), false); assert.equal(await alex.evaluate(() => document.documentElement.scrollWidth), 390);
+  await alex.locator('#optionsLater').click(); await ready(alex); await alex.getByRole('button', {name: 'Choose', exact: true}).click(); await alex.locator('#options').waitFor();
+  await alex.locator('#optionsList .result', {hasText: title(3)}).click(); await alex.locator('body.voting #result:not(.changing) #yes:enabled').waitFor();
+  assert.deepEqual([await text(alex, '#ask'), await text(alex, '#title'), await text(alex, '#yes')], ['One of sam’s ideas', title(3), 'Choose this one']); assert.equal(await alex.locator('#no').isVisible(), false);
+  await alex.locator('#later').click(); await alex.locator('#optionsList .result', {hasText: title(7)}).click(); await alex.locator('#title', {hasText: title(7)}).waitFor(); await alex.locator('#yes:enabled').click();
+  await alex.locator('#ask', {hasText: 'You and sam both said yes'}).waitFor(); assert.equal(await text(alex, '#title'), title(7));
+  await now(sam); await sam.locator('#votes .vote', {hasText: `Tonight: ${title(7)}`}).waitFor();
+
+  // passing on one that was searched for
+  await pickByName(20); await sam.locator('#send').click(); await sam.locator('#votes .vote', {hasText: 'Waiting for alex to vote on'}).waitFor();
+  await alex.reload(); await alex.locator('body.voting #no:enabled').waitFor(); assert.equal(await text(alex, '#yes'), 'Yes'); await alex.locator('#no').click();
+  await alex.locator('#votes .vote', {hasText: `You passed on ${title(20)}. sam will be told.`}).waitFor(); await ready(alex);
+  await now(sam); await sam.locator('#cleared[open]', {hasText: `alex passed on ${title(20)}`}).waitFor(); await sam.locator('#clearedOk').click(); await sam.locator('#cleared').waitFor({state: 'hidden'});
+  // and on both of two
+  await add(3); await add(7); await sam.getByRole('button', {name: 'Send both to alex'}).click(); await sam.locator('#votes .vote', {hasText: 'Waiting for alex to choose'}).waitFor();
+  await alex.reload(); await alex.locator('#none', {hasText: 'Neither of these'}).click(); await ready(alex); await now(sam); await sam.locator('#cleared[open]', {hasText: 'alex passed on both'}).waitFor();
+});

@@ -2,6 +2,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
 const {world} = require('./app.js');
+const {title} = require('./mocks.js');
 
 // runs a test against a fresh app and always cleans up
 const check = (name, options, fn) => test(name, async () => { const w = await world(options); try { await fn(w); } finally { await w.close(); } });
@@ -103,7 +104,7 @@ check('nothing is given away before signing in', {}, async w => {
       const d = await w.call(route, null, {'X-Session': session});
       assert.equal(d.status, 401, route); assert.equal(d.login, true);
     }
-  for (const route of ['/me', '/pick', '/votes/send', '/votes/answer', '/votes/end', '/notify/on', '/notify/off', '/notify/test', '/keys/new', '/keys/cancel', '/logout', '/settings/tmdb', '/settings/services', '/settings/no-streaming', '/settings/address', '/settings/new-people', '/settings/remove', '/settings/sign-out-all'])
+  for (const route of ['/me', '/pick', '/votes/send', '/votes/answer', '/votes/end', '/votes/add', '/votes/remove', '/notify/on', '/notify/off', '/notify/test', '/keys/new', '/keys/cancel', '/logout', '/settings/tmdb', '/settings/services', '/settings/no-streaming', '/settings/address', '/settings/new-people', '/settings/remove', '/settings/sign-out-all'])
     assert.equal((await w.call(route, {}, out)).status, 401, route);
   for (const route of ['/setup/server', '/setup/account', '/setup/plex/start', '/setup/plex/check', '/setup/plex/connect'])
     for (const h of [out, {}]) assert.equal((await w.call(route, {type: 'jellyfin', server: w.at.emby}, h)).status, 403, 'setup is closed: ' + route);
@@ -384,8 +385,45 @@ check('notifications: a blocked service is named, so it can be allowed', {env: {
   const d = await w.call('/notify/test', {}); assert.equal(d.status, 502); assert.match(d.error, /couldn’t reach 127\.0\.0\.1:1.*Pi-hole/);
 });
 
+/* ---------- options ---------- */
+check('options: one to three movies, and the other person takes one or passes', {}, async w => {
+  const {sam, alex, ids, see} = await voteWorld(w), {got} = w.push, named = async n => (await sam('/search?q=' + encodeURIComponent(title(n)))).movies[0];
+  await sam('/notify/on', {device: w.push.phone('sam')}); await alex('/notify/on', {device: w.push.phone('alex')});
+  const [a, b, c, d] = await Promise.all([3, 7, 12, 20].map(named)), movies = [a, b, c].map(m => m.id);
+  let last; for (const m of [a, b, b, c]) last = await sam('/votes/add', {movie: m.id}); assert.deepEqual(last.aside.map(m => m.id), movies, 'in order, each once');
+  assert.match((await sam('/votes/add', {movie: d.id})).error, /up to 3/); assert.equal((await sam('/votes/add', {movie: 'nope'})).status, 400);
+  assert.deepEqual((await alex('/votes')).aside, [], 'only the person who saved them sees them');
+  await later(w); assert.equal((await sam('/votes')).aside.length, 3, 'kept through a restart');
+  assert.deepEqual((await sam('/votes/remove', {movie: b.id})).aside.map(m => m.id), [a.id, c.id]); assert.equal((await sam('/votes/add', {movie: 'nope'})).status, 404); await sam('/votes/add', {movie: b.id});
+  for (const bad of [[], [...movies, d.id]]) assert.equal((await sam('/votes/send', {to: ids.alex, movies: bad})).status, 400); assert.equal((await sam('/votes/send', {to: ids.alex, movies: [a.id, 'nope']})).status, 404); assert.equal((await sam('/votes')).aside.length, 3, 'a problem loses nothing');
+
+  const sent = await sam('/votes/send', {to: ids.alex, movies, specific: true, filters: {}}); assert.deepEqual(sent.aside, []); assert.deepEqual([sent.votes[0].state, sent.votes[0].movie, sent.votes[0].options.length], ['theirs', null, 3]);
+  await soon(() => got.length, 1); assert.equal(got[0].title, 'sam has 3 ideas for tonight'); assert.ok(got[0].body.includes(a.title));
+  const [v] = await see(alex); assert.deepEqual([v.state, v.movie, v.options.map(m => m.id)], ['yours', null, movies]);
+  assert.equal((await alex('/votes/answer', {id: v.id, movie: d.id, yes: true})).status, 409, 'only one of the options'); assert.equal((await alex('/votes/answer', {id: v.id, yes: true})).status, 409);
+  await alex('/votes/answer', {id: v.id, movie: b.id, yes: true}); for (const call of [sam, alex]) assert.deepEqual((await see(call)).map(x => [x.state, x.movie.id]), [['agreed', b.id]], 'settled straight away');
+  await soon(() => got.length, 2); assert.deepEqual([got[1].to, got[1].title, got[1].body], ['sam', `Tonight: ${b.title}`, 'alex chose it.']);
+
+  await sam('/votes/send', {to: ids.alex, movies: [a.id, c.id], filters: {}}); const [w2] = await see(alex); assert.deepEqual((await alex('/votes/answer', {id: w2.id, yes: false})).votes, [], 'a no ends it');
+  await soon(() => got.length, 4); assert.equal(got[3].title, 'alex passed on your 2 ideas');
+  await later(w); const [note] = await see(sam); assert.deepEqual([note.state, note.by, note.options.length], ['passed', 'alex', 2]); assert.deepEqual((await sam('/votes/end', {id: note.id})).votes, []); assert.equal(w.file('votes.json').trim(), '[]');
+});
+check('options: a movie someone searched for isn’t replaced by another one', {}, async w => {
+  const {sam, alex, ids, see, answer} = await voteWorld(w), [m] = (await sam('/search?q=' + encodeURIComponent(title(3)))).movies;
+  await sam('/votes/send', {to: ids.alex, movie: m.id, specific: true, filters: {}}); const [v] = await see(alex); assert.deepEqual([v.movie.id, v.wanted, v.options.length], [m.id, true, 1]);
+  assert.deepEqual((await answer(alex, false)).votes, []); assert.deepEqual((await see(sam)).map(x => [x.state, x.options[0].title]), [['passed', m.title]]);
+  await sam('/votes/send', {to: ids.alex, movie: m.id, specific: true, filters: {}}); assert.equal((await answer(alex, true)).votes[0].state, 'agreed');
+  await sam('/votes/send', {to: ids.alex, movie: m.id, filters: {}}); assert.equal((await answer(alex, false)).votes[0].state, 'yours', 'a picked one still is');
+});
+check('options: with a key for everyone', {}, async w => {
+  const {sam, ids} = await voteWorld(w), {key} = await sam('/keys/new', {name: 'HA', household: true}), ha = (route, body) => w.call(route, body, {'X-Session': '', Authorization: 'Bearer ' + key});
+  const [a, b] = (await ha('/search?q=jury')).movies; assert.equal((await ha('/votes/add', {movie: a.id})).status, 400, 'has to say who');
+  await ha('/votes/add?as=' + ids.sam, {movie: a.id}); assert.equal((await sam('/votes')).aside.length, 1, 'the same list as in the app');
+  await ha('/votes/send?as=' + ids.sam, {to: ids.alex, movies: [a.id, b.id], filters: {}}); let [v] = (await ha('/votes')).votes; assert.deepEqual([v.state, v.turn, v.movie, v.options.length], ['open', ids.alex, null, 2]);
+  await ha('/votes/answer?as=' + ids.alex, {id: v.id, yes: false}); assert.deepEqual((await ha('/votes')).votes, []); assert.deepEqual((await ha('/votes?as=' + ids.sam)).votes, []); assert.equal((await sam('/votes')).votes[0].state, 'passed');
+});
+
 /* ---------- searching ---------- */
-const {title} = require('./mocks.js');
 check('search: the library alone', {}, async w => {
   await w.setUp(); const find = async q => { const d = await w.call('/search?q=' + encodeURIComponent(q)); assert.equal(d.status, 200, d.error); return d.movies; };
   const [m] = await find(title(3)); assert.equal(m.title, title(3)); assert.equal(m.services, null); assert.deepEqual(m.also, []); assert.ok(m.link.includes(m.id)); assert.deepEqual(await find('x'), []); assert.deepEqual(await find('no such movie'), []);

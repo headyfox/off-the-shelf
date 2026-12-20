@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Search for a movie by name, in your library and on your streaming services
+- Send two or three movies to choose from. They're saved to your account until you send them
+- A no to a movie you searched for ends the vote and tells you, instead of picking another one
 
 ## 0.4.0
 
