@@ -249,6 +249,10 @@ check('voting, from one screen to the other and back', {}, async w => {
   await alex.reload(); await alex.locator('#ask', {hasText: 'You and sam both said yes'}).waitFor(); await alex.locator('#later:enabled').click(); await ready(alex);
   await alex.getByRole('button', {name: 'Clear'}).click(); await alex.locator('#votes .vote').waitFor({state: 'detached'}); assert.equal(await alex.title(), 'Off the Shelf');
 
+  // sam is told that alex cleared it, once
+  await now(sam); await sam.locator('#cleared[open]', {hasText: 'alex cleared tonight’s movie'}).waitFor(); assert.match(await text(sam, '#clearedText'), new RegExp(`both said yes to ${second}`)); assert.equal(await sam.locator('#votes .vote').count(), 0);
+  await sam.locator('#clearedOk').click(); await sam.locator('#cleared').waitFor({state: 'hidden'}); await sam.waitForTimeout(300); await now(sam); await sam.waitForTimeout(300); assert.equal(await sam.locator('#cleared').isVisible(), false);
+
   // ending a vote while the other is looking at it
   await sam.locator('#send').click(); await bar(sam, 'Waiting for alex'); await alex.reload(); await voting(alex);
   await sam.getByRole('button', {name: 'End vote'}).click(); await sam.locator('#votes .vote').waitFor({state: 'detached'});
@@ -304,6 +308,9 @@ check('an iPhone is told how to add the app first', {}, async w => {
 check('keys for other apps, and failed sign-ins', {}, async w => {
   await w.setUp(); await w.call('/login', {user: 'sam', password: 'nope'}, {'X-Session': '', 'X-Forwarded-For': '203.0.113.9', 'X-Forwarded-Proto': 'https'});
   const page = await device(w); await signIn(page, 'sam'); await ready(page); await page.goto(w.url + '/settings');
+  await page.locator('#keyForm [name=name]').fill('Tablet'); await page.locator('#keyForm [name=household]').check(); await page.locator('#keyForm .main-btn').click(); await page.locator('#newKey', {hasText: 'as anyone who picks together'}).waitFor();
+  await page.locator('#keyDone').click(); assert.equal(await page.locator('#keyForm [name=household]').isChecked(), false); await page.locator('#keys', {hasText: 'For everyone who picks together.'}).waitFor();
+  await page.locator('#keys').getByRole('button', {name: 'Cancel'}).click(); await page.locator('#keys').getByRole('button', {name: 'Yes, cancel Tablet'}).click(); await page.locator('#keys li').waitFor({state: 'detached'});
   await page.locator('#failures', {hasText: 'from 203.0.113.9'}).waitFor(); assert.match(await text(page, '#failures'), /^Wrong password for sam\s+Once, /); assert.equal(await page.locator('#noFailures').isVisible(), false);
   await page.locator('#keyForm [name=name]').fill('Home Assistant'); await page.locator('#keyForm .main-btn').click(); await page.locator('#newKey').waitFor();
   const key = await page.locator('#newKeyText').inputValue(), works = async () => (await w.call('/votes', null, {'X-Session': '', Authorization: 'Bearer ' + key})).status;

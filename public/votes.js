@@ -61,12 +61,25 @@ function take(list){
   if (vote) {
     const now = votes.find(v => v.id === vote.id);
     if (!now) { notice = `The vote with ${vote.with.name} has ended.`; closeVote(); }
-    else if (now.state === 'theirs' || now.state === 'none') closeVote();
+    else if (!['yours', 'agreed'].includes(now.state)) closeVote();
     else if (voteKey(now) !== voteKey(vote)) openVote(now);
   }
   drawVotes();
+  tellCleared();
   if (current) offerToSend();
 }
+
+// Someone cleared tonight's movie. Waits its turn if another window is open, such as a trailer.
+function tellCleared(){
+  const v = votes.find(x => x.state === 'cleared');
+  if (!v) { $('cleared').close(); return; }
+  if (document.querySelector('dialog[open]')) return;
+  $('clearedTitle').textContent = `${v.by} cleared tonight’s movie`;
+  $('clearedText').textContent = `You and ${v.with.name} had both said yes to ${v.movie.title}.`;
+  $('cleared').onclose = () => { if (votes.some(x => x.id === v.id)) change('/votes/end', {id: v.id}); };
+  $('cleared').showModal();
+}
+$('clearedOk').onclick = () => $('cleared').close();
 
 /* ---------- the notes at the top ---------- */
 function button(text, run, className = ''){
@@ -77,7 +90,7 @@ function button(text, run, className = ''){
 function drawVotes(){
   const end = (v, text) => button(text, () => change('/votes/end', {id: v.id}));
   const row = (text, ...buttons) => { const d = document.createElement('div'), p = document.createElement('p'); p.textContent = text; d.className = 'vote'; d.append(p, ...buttons); return d; };
-  const rows = votes.filter(v => v.id !== vote?.id).map(v => {
+  const rows = votes.filter(v => v.id !== vote?.id && v.state !== 'cleared').map(v => {
     const name = v.with.name, title = v.movie?.title;
     return row(...{
       yours: () => [v.wanted ? `${name} wants to watch ${title}` : `It’s your turn to choose for you and ${name}`, button('Vote', () => openVote(v), 'act'), end(v, 'End vote')],
