@@ -1,7 +1,10 @@
-// Voting: sending a movie to someone, and answering the ones they send. The picker itself is in index.js.
-let vote = null, votes = [], answering = false, asked = 0, notice = '';      // vote: the one filling the screen, if any. notice: something to know, until it's cleared
+// Voting: sending movies to someone, and answering the ones they send. The picker itself is in index.js.
+let vote = null, votes = [], aside = [], answering = false, asked = 0, notice = '', looking = null;      // vote: the one filling the screen, if any. notice: something to know, until it's cleared
+// aside: movies you've put aside to send as options. looking: the option on screen, when you've opened one of several
 const others = () => app.profiles.filter(p => p.id !== app.me.id);
 const voteKey = v => `${v.id} ${v.state} ${v.movie?.id}`;
+const several = v => v.state === 'yours' && v.options?.length > 1;
+const titles = list => and(list.map(m => m.title));
 
 /* ---------- sending ---------- */
 function offerToSend(){
@@ -9,19 +12,26 @@ function offerToSend(){
   $('send').hidden = !list.length || !current || current.services?.length === 0;      // nowhere to watch it, so nothing to vote on
   $('send').disabled = sent;
   $('send').textContent = sent ? 'Sent' : list.length === 1 ? `Send to ${list[0].name}` : 'Send to…';
+  const added = aside.some(m => m.id === current?.id);
+  $('add').hidden = $('send').hidden || sent || (!added && aside.length >= 3);
+  $('add').disabled = added;
+  $('add').textContent = added ? 'Added as an option' : 'Add as an option';
 }
-$('send').onclick = () => {
+function chooseWho(then, text = 'Who should vote on it?'){
   const list = others();
-  if (list.length === 1) return send(list[0]);
-  $('sendNames').replaceChildren(...list.map(p => button(p.name, () => { $('sendTo').close(); send(p); }, 'big')));
+  if (list.length === 1) return then(list[0]);
+  $('sendTitle').textContent = text;
+  $('sendNames').replaceChildren(...list.map(p => button(p.name, () => { $('sendTo').close(); then(p); }, 'big')));
   $('sendTo').showModal();
-};
-$('sendCancel').onclick = () => $('sendTo').close();
-async function send(p){
-  $('send').disabled = true;
-  await change('/votes/send', {to: p.id, movie: current.id, filters: chosen()});
-  offerToSend();
 }
+$('sendCancel').onclick = () => $('sendTo').close();
+$('send').onclick = () => chooseWho(async p => {
+  $('send').disabled = true;
+  await change('/votes/send', {to: p.id, movie: current.id, specific: !!current.searched, filters: chosen()});      // a no to a movie you looked for doesn't bring up another one
+  offerToSend();
+});
+$('add').onclick = async () => { $('add').disabled = true; await change('/votes/add', {movie: current.id}); offerToSend(); };
+const sendOptions = () => chooseWho(p => change('/votes/send', {to: p.id, movies: aside.map(m => m.id), specific: true, filters: chosen()}), 'Who should choose?');
 
 /* ---------- keeping up to date ---------- */
 // Any change answers with the latest votes. Answers to older questions are ignored.
@@ -30,7 +40,7 @@ async function change(path, body){
   const n = ++asked;
   try {
     const d = await api(path, body);
-    if (n === asked) take(d.votes);
+    if (n === asked) take(d);
     return true;
   } catch (err) {
     if (err.over) { answering = false; await check(); if (!notice) notice = err.message; drawVotes(); }
@@ -41,11 +51,11 @@ async function change(path, body){
 async function check(){
   if (answering) return;
   const n = ++asked;
-  try { const d = await api('/votes'); if (n === asked) take(d.votes); } catch {}        // tries again soon
+  try { const d = await api('/votes'); if (n === asked) take(d); } catch {}        // tries again soon
 }
 // The first look. True if there's something to answer right away.
 async function startVotes(){
-  if (!others().length) { take([]); return false; }
+  if (!others().length) { take({votes: []}); return false; }
   clearInterval(startVotes.timer);
   device.keepOn(app).catch(() => {});
   startVotes.timer = setInterval(() => { if (!document.hidden) check(); }, 20000);
@@ -56,11 +66,11 @@ async function startVotes(){
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && app?.signedIn && others().length) check(); });
 
-function take(list){
-  votes = list;
+function take(d){
+  votes = d.votes; aside = d.aside || [];
   if (vote) {
     const now = votes.find(v => v.id === vote.id);
-    if (!now) { notice = `The vote with ${vote.with.name} has ended.`; closeVote(); }
+    if (!now) { notice = passing ? `You passed on ${titles(vote.options)}. ${vote.with.name} will be told.` : `The vote with ${vote.with.name} has ended.`; closeVote(); }
     else if (!['yours', 'agreed'].includes(now.state)) closeVote();
     else if (voteKey(now) !== voteKey(vote)) openVote(now);
   }
@@ -69,13 +79,14 @@ function take(list){
   if (current) offerToSend();
 }
 
-// Someone cleared tonight's movie. Waits its turn if another window is open, such as a trailer.
+// Someone cleared tonight's movie, or passed on your ideas. Waits its turn if another window is open, such as a trailer.
 function tellCleared(){
-  const v = votes.find(x => x.state === 'cleared');
+  const v = votes.find(x => ['cleared', 'passed'].includes(x.state));
   if (!v) { $('cleared').close(); return; }
   if (document.querySelector('dialog[open]')) return;
-  $('clearedTitle').textContent = `${v.by} cleared tonight’s movie`;
-  $('clearedText').textContent = `You and ${v.with.name} had both said yes to ${v.movie.title}.`;
+  const passed = v.state === 'passed', n = v.options?.length;
+  $('clearedTitle').textContent = !passed ? `${v.by} cleared tonight’s movie` : `${v.by} passed on ${n > 1 ? (n === 2 ? 'both' : 'all three') : v.options[0].title}`;
+  $('clearedText').textContent = !passed ? `You and ${v.with.name} had both said yes to ${v.movie.title}.` : n > 1 ? `You suggested ${titles(v.options)}.` : 'Search for another one, or let Off the Shelf pick.';
   $('cleared').onclose = () => { if (votes.some(x => x.id === v.id)) change('/votes/end', {id: v.id}); };
   $('cleared').showModal();
 }
@@ -90,15 +101,21 @@ function button(text, run, className = ''){
 function drawVotes(){
   const end = (v, text) => button(text, () => change('/votes/end', {id: v.id}));
   const row = (text, ...buttons) => { const d = document.createElement('div'), p = document.createElement('p'); p.textContent = text; d.className = 'vote'; d.append(p, ...buttons); return d; };
-  const rows = votes.filter(v => v.id !== vote?.id && v.state !== 'cleared').map(v => {
+  const rows = votes.filter(v => v.id !== vote?.id && !['cleared', 'passed'].includes(v.state)).map(v => {
     const name = v.with.name, title = v.movie?.title;
     return row(...{
-      yours: () => [v.wanted ? `${name} wants to watch ${title}` : `It’s your turn to choose for you and ${name}`, button('Vote', () => openVote(v), 'act'), end(v, 'End vote')],
-      theirs: () => [title ? `Waiting for ${name} to vote on ${title}` : `${name} said no, and is choosing another movie`, end(v, 'End vote')],
+      yours: () => [several(v) ? `${name} has ${v.options.length} ideas for tonight` : v.wanted ? `${name} wants to watch ${title}` : `It’s your turn to choose for you and ${name}`, button(several(v) ? 'Choose' : 'Vote', () => openVote(v), 'act'), end(v, 'End vote')],
+      theirs: () => [v.options?.length > 1 ? `Waiting for ${name} to choose from ${titles(v.options)}` : title ? `Waiting for ${name} to vote on ${title}` : `${name} said no, and is choosing another movie`, end(v, 'End vote')],
       agreed: () => [`Tonight: ${title}. You and ${name} both said yes`, button('See it', () => openVote(v), 'act'), end(v, 'Clear')],
       none: () => [`Nothing else matches for you and ${name}. Loosen a filter and send another movie`, end(v, 'Clear')],
     }[v.state]());
   });
+  if (aside.length && others().length) {
+    const r = row('Your options for tonight'), chips = aside.map(m => { const b = button(`${m.title} ✕`, () => change('/votes/remove', {movie: m.id}), 'chip'); b.setAttribute('aria-label', `Remove ${m.title}`); return b; });
+    r.classList.add('aside');
+    r.append(...chips, button(others().length === 1 ? `Send ${aside.length === 1 ? 'it' : aside.length === 2 ? 'both' : 'all three'} to ${others()[0].name}` : 'Send to…', sendOptions, 'act'));
+    rows.push(r);
+  }
   // asked once on each device
   const state = others().length && !store.get('noNotify') && device.state(), no = button('No thanks', () => { store.set('noNotify', true); drawVotes(); });
   if (state === 'off') rows.push(row('Get a notification when it’s your turn to vote?', button('Turn on', turnOnHere, 'act'), no));
@@ -126,26 +143,54 @@ device.start(async message => {
 async function openVote(v){
   const id = ++run, yours = v.state === 'yours';
   waiting?.abort();
-  vote = v;
+  vote = v; looking = null;
   document.body.classList.add('voting');
   $('retry').hidden = true; $('result').classList.add('changing');
   say('');
   drawVotes();
+  if (several(v)) return showOptions(v);
+  showOptions(null);
   enable(false);
   if (!await present(v.movie, id)) return;
-  $('ask').textContent = !yours ? `Tonight’s movie. You and ${v.with.name} both said yes` : v.wanted ? `${v.with.name} wants to watch this` : 'How about this one?';
-  $('ask').hidden = false;
-  $('yes').hidden = $('no').hidden = !yours;
+  showVote(!yours ? `Tonight’s movie. You and ${v.with.name} both said yes` : v.wanted ? `${v.with.name} wants to watch this` : 'How about this one?', yours);
+  $('later').textContent = yours ? 'Later' : 'Back to picking';
+}
+function showVote(ask, yours, one = false){          // one: it's one of several options
+  $('ask').textContent = ask;
+  $('ask').hidden = $('later').hidden = false;
+  $('yes').hidden = !yours; $('no').hidden = !yours || one;
+  $('yes').lastChild.textContent = one ? ' Choose this one' : ' Yes';
   $('open').hidden = yours;
-  $('later').hidden = false; $('later').textContent = yours ? 'Later' : 'Back to picking';
   $('result').classList.remove('changing');
   enable(true);
 }
-const enable = on => { for (const id of ['yes', 'no', 'later']) $(id).disabled = !on; };
+const enable = on => { for (const id of ['yes', 'no', 'later', 'none', 'optionsLater']) $(id).disabled = !on; };
+
+// Two or three to choose from, side by side. Opening one shows it full screen, with its trailer.
+function showOptions(v){
+  document.body.classList.toggle('choosing', !!v);
+  $('options').hidden = !v;
+  if (!v) return;
+  showArt(null); trailerId = null;
+  $('optionsTitle').textContent = `${v.with.name} has ${v.options.length} ideas for tonight`;
+  $('optionsList').replaceChildren(...v.options.map(m => resultRow(m, () => openOption(m))));
+  $('none').replaceChildren($('no').querySelector('svg').cloneNode(true), v.options.length === 2 ? ' Neither of these' : ' None of these');
+  enable(true);
+  $('optionsTitle').focus();
+}
+async function openOption(m){
+  const id = ++run, v = vote;
+  showOptions(null); looking = m;
+  $('result').classList.add('changing'); enable(false);
+  if (!await present(m, id)) return;
+  showVote(`One of ${v.with.name}’s ideas`, true, true);
+  $('later').textContent = 'Back to the others';
+}
 
 async function closeVote(){
-  vote = null;
+  vote = looking = null;
   document.body.classList.remove('voting');
+  showOptions(null);
   for (const id of ['ask', 'yes', 'no', 'later']) $(id).hidden = true;
   $('open').hidden = false;
   if (!current) { $('result').classList.remove('changing'); return loadPerson(); }           // the picker hadn't started yet
@@ -155,14 +200,20 @@ async function closeVote(){
   $('result').classList.remove('changing');
   showCount(); offerToSend();
 }
-$('later').onclick = () => { store.set('later', voteKey(vote)); closeVote(); drawVotes(); };
+const putOff = () => { store.set('later', voteKey(vote)); closeVote(); drawVotes(); };
+$('later').onclick = () => looking ? openVote(vote) : putOff();
+$('optionsLater').onclick = putOff;
 
+let passing = false;                          // you said no to someone's ideas, so the vote ending isn't news to you
 async function answer(yes){
   const v = vote;
   enable(false); $('result').classList.add('changing'); say('');
-  if (!await change('/votes/answer', {id: v.id, movie: v.movie.id, yes}) && vote === v) { $('result').classList.remove('changing'); enable(true); }
+  passing = !yes && !!v.options;
+  const done = await change('/votes/answer', {id: v.id, movie: (looking || v.movie)?.id, yes});
+  passing = false;
+  if (!done && vote === v) { $('result').classList.remove('changing'); enable(true); }
 }
 $('yes').onclick = () => answer(true);
-$('no').onclick = () => answer(false);
+$('no').onclick = $('none').onclick = () => answer(false);
 
 start();

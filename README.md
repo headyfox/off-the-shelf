@@ -9,7 +9,7 @@ Can't decide what to watch? Off the Shelf picks a random movie from your Jellyfi
 - **Sign in with the account you already have.** Your profile and watch history come with it.
 - **Search for a movie** you already have in mind, across your library and your streaming services at once.
 - **Pick together.** Find something nobody has seen yet.
-- **Vote on it.** Send a movie to someone, and it goes back and forth until you both say yes.
+- **Vote on it.** Send a movie to someone, and it goes back and forth until you both say yes. Or send two or three to choose from.
 - **Streaming services** such as Netflix and Hulu, by country. This part is optional.
 - **Trailers** open in a window inside the picker, when there's one on YouTube.
 
@@ -158,7 +158,8 @@ Send the key as `Authorization: Bearer YOUR-KEY`. These may still change before 
 | `GET /api/options` | The genres and decades to choose from |
 | `GET /api/search?q=dune` | Finds movies by name. `services` is empty for ones that aren't on yours |
 | `GET /api/votes` | Votes in progress |
-| `POST /api/votes/send` | Sends a movie to someone: `{"to": "PERSON-ID", "movie": "MOVIE-ID", "filters": {}}` |
+| `POST /api/votes/send` | Sends a movie to someone: `{"to": "PERSON-ID", "movie": "MOVIE-ID", "filters": {}}`. With `"specific": true`, a no ends the vote instead of picking another. With `"movies": ["ID", "ID"]`, they choose one of two or three |
+| `POST /api/votes/add`, `/remove` | Puts a movie aside to send later, or takes it out: `{"movie": "MOVIE-ID"}` |
 | `POST /api/votes/answer` | Answers a vote: `{"id": "VOTE-ID", "movie": "MOVIE-ID", "yes": true}` |
 | `POST /api/votes/end` | Ends a vote: `{"id": "VOTE-ID"}` |
 

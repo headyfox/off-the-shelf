@@ -659,19 +659,25 @@ async function notifyTest(b, req, me){
 }
 
 /* ---------- voting ---------- */
+async function oneMovie(me, people, id){
+  const on = /^tmdb-(\d{1,9})$/.exec(id), m = on ? streaming() && await onStreaming(on[1], streaming()) : (await moviesFor(me, people)).find(x => x.id === id);
+  return m ? describe(m, people.length) : null;
+}
 const votes = voting({
   saved: readFile('votes.json', []), save: list => { try { writeFile('votes.json', list); } catch {} }, visible, person, notify, Fail,      // without the file, votes only last until a restart
+  savedOptions: readFile('options.json', {}), saveOptions: all => { try { writeFile('options.json', all); } catch {} },
+  find: (me, id) => oneMovie(me, visible(me), id),
   async lookUp(me, them, id){
-    const people = [me, them], on = /^tmdb-(\d{1,9})$/.exec(id), m = on ? streaming() && await onStreaming(on[1], streaming()) : (await moviesFor(me, people)).find(x => x.id === id);
-    if (!m) return null;
-    shownTo('together').add(m.id); saveShown();
-    return describe(m, people.length);
+    const m = await oneMovie(me, [me, them], id);
+    if (m) { shownTo('together').add(m.id); saveShown(); }
+    return m;
   },
   async another(me, them, filters, rejected){
     const {movie, problem, trouble} = await search({me, people: [me, them], filters, rejected, seen: shownTo('together')});
     return {movie, problem: problem || trouble};
   },
 });
+const withoutNotes = d => ({...d, votes: d.votes.filter(v => !['cleared', 'passed'].includes(v.state))});      // those are for the person, in the app
 const sendMovie = (b, req, me) => votes.send({...b, filters: picker.cleanFilters(b.filters)}, req, me);
 
 /* ---------- TMDB ---------- */
@@ -808,6 +814,8 @@ const POST = {
   '/api/logout': ['person', (b, req) => { delete sessions[sessionKey(req)]; saveSessions(); return {}; }],
   '/api/me': ['person', updateMe],
   '/api/pick': ['person', pick, 'key'],
+  '/api/votes/add': ['person', named(votes.add), 'key'],
+  '/api/votes/remove': ['person', named(votes.remove), 'key'],
   '/api/votes/send': ['person', named(sendMovie), 'key'],
   '/api/votes/answer': ['person', named(votes.answer), 'key'],
   '/api/votes/end': ['person', votes.end, 'key'],
@@ -877,7 +885,7 @@ async function handle(req, res){
   if (p === '/api/status') return json(await status(req));
   if (!p.startsWith('/api/')) throw new Fail(404, 'Not found');
   const me = await need(req, false, !p.startsWith('/api/tmdb/'));      // everything below needs a signed-in person
-  if (p === '/api/votes') return json(req.household && !req.as ? votes.everyone() : req.keyName ? {votes: votes.list(me).votes.filter(v => v.state !== 'cleared')} : votes.list(me));      // the note about clearing is for the person, in the app
+  if (p === '/api/votes') return json(req.household && !req.as ? votes.everyone() : req.keyName ? withoutNotes(votes.list(me)) : votes.list(me));
   if (p === '/api/search') return json(await findMovies(url, me));
   if (p === '/api/options') return json(await filterOptions(url, me));
   const image = p.match(/^\/api\/(poster|backdrop)\/([0-9a-f-]{36})\/([0-9a-z-]{1,36})$/i);

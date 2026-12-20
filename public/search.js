@@ -18,7 +18,7 @@ async function searchNow(){
   try {
     const {movies, trouble} = await api('/search?q=' + encodeURIComponent(q), null, mine.signal);
     if (mine !== asking) return;
-    $('searchResults').replaceChildren(...movies.map(resultRow));
+    $('searchResults').replaceChildren(...movies.map(m => resultRow(m)));
     $('search').scrollTop = 0;
     searchSays(trouble ? `${trouble} Showing ${libraryLabel()} only.` : movies.length ? '' : `Nothing found for “${q}”. Check the spelling, or try fewer words.`);
   } catch (err) {
@@ -28,14 +28,15 @@ async function searchNow(){
   }
 }
 
-function resultRow(m){
+// Also used for choosing between options.
+function resultRow(m, choose = () => { $('search').close(); showFound({...m, searched: true}); }){
   const li = document.createElement('li'), b = document.createElement('button'), box = document.createElement('div'), title = document.createElement('strong'), where = document.createElement('small'), poster = document.createElement('span');
-  const missing = m.services?.length === 0, places = and(m.services || [libraryLabel(), ...m.also]);
+  const missing = m.services?.length === 0, places = and(m.services || [libraryLabel(), ...(m.also || [])]);
   b.type = 'button'; b.className = missing ? 'result missing' : 'result'; poster.className = 'thumb-poster';
   title.textContent = m.title + (m.year ? ` (${m.year})` : '');
   where.textContent = [missing ? 'Not on your services' : m.from ? `On ${m.from}’s ${places}` : `On ${places}`, m.watched && (others().length ? `watched by ${and(m.seenBy)}` : 'watched before')].filter(Boolean).join(', ');
   box.append(title, where); b.append(poster, box); li.append(b);
-  b.onclick = () => { $('search').close(); showFound({...m, searched: true}); };
+  b.onclick = choose;
   if (m.poster) loadPicture({poster: /^https:/.test(m.poster) ? m.poster.replace('/w780/', '/w185/') : m.poster + '&small'}, 'poster').then(img => { if (img) poster.append(img); });
   return li;
 }

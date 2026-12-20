@@ -3,6 +3,7 @@ node_modules/
 settings.json
 shown.json
 votes.json
+options.json
 keys.json
 tests/proxies/certs/
 movie-picker-config.js
