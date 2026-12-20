@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Administrators can make a key that works for everyone who picks together, for a shared Home Assistant
 - Install or update with a single command
 
 ## 0.3.0

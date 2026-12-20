@@ -12,9 +12,12 @@ module.exports = ({saved, save, visible, person, lookUp, another, notify, Fail})
   const touch = (v, changes) => { Object.assign(v, changes, {until: Date.now() + LIFE}); keep(); };
   const otherId = (v, me) => v.people.find(id => id !== me.id);
 
-  function mine(me){
+  function current(){
     for (const v of votes.values()) if (v.until < Date.now() || !v.people.every(id => person(id)?.share)) votes.delete(v.id);
-    return [...votes.values()].filter(v => v.people.includes(me.id) && !v.hidden.includes(me.id) && visible(me).some(p => p.id === otherId(v, me)));
+    return [...votes.values()];
+  }
+  function mine(me){
+    return current().filter(v => v.people.includes(me.id) && !v.hidden.includes(me.id) && visible(me).some(p => p.id === otherId(v, me)));
   }
   function find(me, id){
     const v = mine(me).find(x => x.id === id);
@@ -29,6 +32,11 @@ module.exports = ({saved, save, visible, person, lookUp, another, notify, Fail})
   }
   const wants = (v, me, them) => notify(them.id, {title: `${me.name} wants to watch ${v.movie.title}`, body: 'Open Off the Shelf to vote.', tag: v.id});
   const list = me => ({votes: mine(me).map(v => view(v, me))});
+
+  // What a household key sees: every vote, without taking sides. Once anyone has cleared one away, it's gone from here.
+  const shared = () => current().filter(v => !v.hidden.length && v.people.every(id => !person(id).stale));
+  const everyone = () => ({votes: shared().map(v => ({id: v.id, people: v.people.map(id => ({id, name: person(id).name, yes: v.state === 'agreed' || v.yes.includes(id)})),
+    state: v.state, turn: v.state === 'open' ? v.turn : null, movie: v.state === 'none' || !v.yes.length ? null : v.movie}))});
 
   async function send({to, movie, filters}, req, me){
     const them = visible(me).find(p => p.id === to && p.id !== me.id);
@@ -63,12 +71,17 @@ module.exports = ({saved, save, visible, person, lookUp, another, notify, Fail})
     return list(me);
   }
 
-  // Ends a vote for both. Once it's settled, it only clears it away for the one asking.
+  // Ends a vote for both. Once it's settled, it only clears it away for the one asking, unless that's the whole household.
   function end({id}, req, me){
+    if (req.household && !req.as) {
+      if (!shared().some(v => v.id === id)) throw new Fail(404, 'That vote has ended.', {over: true});
+      votes.delete(id); keep();
+      return everyone();
+    }
     const v = find(me, id);
     if (v.state === 'open' || v.hidden.length) { votes.delete(v.id); keep(); } else touch(v, {hidden: [me.id]});
     return list(me);
   }
 
-  return {list, send, answer, end};
+  return {list, everyone, send, answer, end};
 };

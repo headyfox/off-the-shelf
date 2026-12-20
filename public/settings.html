@@ -22,7 +22,7 @@
         <p class="error" role="alert"></p>
         <div class="actions-row"><button class="main-btn">Save name</button><button class="quiet" type="button" id="signOut">Sign out</button></div></form>
       <label class="check"><input type="checkbox" id="share"> Pick together with others here</label>
-      <p class="hint">People who both turn this on can see which movies the other has watched.</p>
+      <p class="hint">People who both turn this on can see which movies the other has watched. An administrator can also connect a shared app, such as Home Assistant, that picks and votes for everyone who has this on.</p>
     </section>
     <section class="card" id="device">
       <h2>This device</h2>
@@ -33,12 +33,14 @@
     </section>
     <section class="card" id="keysCard">
       <h2>Other apps</h2>
-      <p>A key lets another app, such as Home Assistant, pick movies and vote as you. It can’t change any settings.</p>
+      <p>A key lets another app, such as Home Assistant, pick movies and vote. It can’t change any settings.</p>
       <ul class="rows" id="keys"></ul>
       <div id="newKey" hidden><label>Your new key <input id="newKeyText" readonly autocomplete="off" spellcheck="false"></label>
-        <p class="hint">Copy it now. It won’t be shown again, and anyone who has it can use the picker as you.</p>
+        <p class="hint">Copy it now. It won’t be shown again, and anyone who has it can use the picker <span id="keyFor"></span>.</p>
         <div class="actions-row"><button class="main-btn" type="button" id="copyKey">Copy</button><button class="quiet" type="button" id="keyDone">Done</button></div></div>
       <form id="keyForm"><label>What is it for? <input name="name" maxlength="30" autocomplete="off" placeholder="Home Assistant" required></label>
+        <div id="householdKey" hidden><label class="check"><input type="checkbox" name="household"> For everyone who picks together</label>
+          <p class="hint">Best for a shared Home Assistant. It can pick and vote for anyone here who has turned on Pick together. Without this, the key works only for you.</p></div>
         <p class="error" role="alert"></p>
         <button class="main-btn">Create a key</button></form>
     </section>

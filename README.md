@@ -141,7 +141,12 @@ Sign in to Plex from a normal browser, because the Home Assistant app may block 
 
 ## Other apps
 
-In Settings, under **Other apps**, you can create a key that lets another app pick movies and vote as you. A key can't change settings, and you can cancel it there at any time. A Home Assistant integration that uses these is planned.
+In Settings, under **Other apps**, you can create a key that lets another app pick movies and vote. A key can't change settings, and you can cancel it there at any time.
+
+- **Your own key** picks and votes as you.
+- **A key for everyone** does it for anyone who has turned on **Pick together**, which suits a shared Home Assistant. Only administrators can make one, and it stops working if they stop being one.
+
+ A Home Assistant integration that uses these is planned.
 
 Send the key as `Authorization: Bearer YOUR-KEY`. These may still change before version 1.0:
 
@@ -154,6 +159,8 @@ Send the key as `Authorization: Bearer YOUR-KEY`. These may still change before 
 | `POST /api/votes/send` | Sends a movie to someone: `{"to": "PERSON-ID", "movie": "MOVIE-ID", "filters": {}}` |
 | `POST /api/votes/answer` | Answers a vote: `{"id": "VOTE-ID", "movie": "MOVIE-ID", "yes": true}` |
 | `POST /api/votes/end` | Ends a vote: `{"id": "VOTE-ID"}` |
+
+With a key for everyone, add `?as=PERSON-ID` to act as someone, such as `POST /api/pick?as=PERSON-ID`. Sending and answering need it. Without it, `GET /api/votes` lists every vote with whose turn it is, until either person clears it, and `POST /api/votes/end` clears it for both.
 
 Send `Content-Type: application/json` with the `POST` ones. Picture addresses in the answers need the key too, unless they start with `https`.
 

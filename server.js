@@ -148,18 +148,22 @@ function sessionPerson(req){
 
 /* ---------- keys, for other apps such as Home Assistant ---------- */
 // A key picks and votes as the person who made it, and can't reach any settings. Only a hash of each is kept.
-let keys = readFile('keys.json', []);          // {id, person, name, hash, created, used}
+// A household key, which only administrators can make, does that for everyone who picks together. The app using it says who with ?as=.
+let keys = readFile('keys.json', []);          // {id, person, name, household, hash, created, used}
 const saveKeys = next => { writeFile('keys.json', next); keys = next; };
-const keysOf = me => keys.filter(k => k.person === me.id).map(({id, name, created, used}) => ({id, name, created, used}));
-function newKey({name}, req, me){
+const manages = (me, k) => k.person === me.id || (!!k.household && isAdmin(me));
+const keysOf = me => keys.filter(k => manages(me, k)).map(k => ({id: k.id, name: k.name, created: k.created, used: k.used, household: !!k.household, by: k.person === me.id ? '' : person(k.person)?.name || ''}));
+const household = () => settings.people.filter(p => p.share && !p.stale);
+function newKey({name, household: forAll}, req, me){
+  if (forAll === true && !isAdmin(me)) throw new Fail(403, 'Only an administrator can make a key for everyone.');
   name = cleanName(name);
   if (!name) throw new Fail(400, 'Give the key a name, such as Home Assistant.');
-  if (keysOf(me).length >= 10) throw new Fail(400, 'You have 10 keys already. Cancel one you don’t use first.');
+  if (keys.filter(k => k.person === me.id).length >= 10) throw new Fail(400, 'You have 10 keys already. Cancel one you don’t use first.');
   const key = 'ots_' + crypto.randomBytes(32).toString('base64url');
-  saveKeys([...keys, {id: crypto.randomUUID(), person: me.id, name, hash: hashKey(key), created: Date.now(), used: 0}]);
+  saveKeys([...keys, {id: crypto.randomUUID(), person: me.id, name, household: forAll === true, hash: hashKey(key), created: Date.now(), used: 0}]);
   return {key, keys: keysOf(me)};
 }
-function cancelKey({id}, req, me){ saveKeys(keys.filter(k => k.id !== id || k.person !== me.id)); return {keys: keysOf(me)}; }
+function cancelKey({id}, req, me){ saveKeys(keys.filter(k => k.id !== id || !manages(me, k))); return {keys: keysOf(me)}; }
 const givenKey = req => /^Bearer (ots_[\w-]+)$/i.exec(req.headers.authorization || '')?.[1];
 async function keyPerson(req, key){
   const hash = hashKey(key), k = keys.find(x => x.hash === hash);
@@ -167,9 +171,21 @@ async function keyPerson(req, key){
   if (origin(req).needsHttps) throw new Fail(403, 'Keys need a secure (https) address from outside your home.');
   const p = person(k.person);
   if (!p || p.stale || !await stillWelcome(p)) throw new Fail(401, `Whoever made that key has to sign in to ${serverLabel()} here again.`);
+  const owner = person(k.person), as = new URL(req.url, 'http://x').searchParams.get('as');
+  if (k.household && !isAdmin(owner)) throw new Fail(401, 'Whoever made that key isn’t an administrator any more, so it stopped working.');
   if (Date.now() - k.used > 60 * MINUTE) { k.used = Date.now(); saveKeys(keys); }
-  return person(k.person);
+  req.household = !!k.household; req.as = as;
+  if (!as || as === owner.id) return owner;
+  if (!k.household) throw new Fail(403, 'This key only works for the person who made it.');
+  const member = household().find(x => x.id === as);
+  if (!member || !await stillWelcome(member)) throw new Fail(404, 'That person isn’t picking together here any more.');
+  return person(as);
 }
+// With a household key, it has to be clear whose vote it is.
+const named = run => (b, req, me) => {
+  if (req.household && !req.as) throw new Fail(400, 'Say who this is for by adding ?as= and their id.');
+  return run(b, req, me);
+};
 
 // Asks the media server now and then whether this person is still welcome, so removing them there ends their access here.
 const checked = new Map(), checking = new Map();
@@ -227,7 +243,10 @@ function admit(info, owner = false){
 
 async function status(req){
   const key = givenKey(req);
-  if (key) { const me = await keyPerson(req, key); return {me: {id: me.id, name: me.name}, version: VERSION, people: visible(me).map(({id, name}) => ({id, name})), together: !!me.share, streaming: streaming()?.services || []}; }
+  if (key) { const me = await keyPerson(req, key), all = req.household && !req.as;
+    return {me: {id: me.id, name: me.name}, version: VERSION, people: (all ? household() : visible(me)).map(({id, name}) => ({id, name})), together: !!me.share, streaming: streaming()?.services || [],
+      household: req.household ? crypto.createHash('sha256').update('household ' + settings.deviceId).digest('hex').slice(0, 32) : null};      // the same for every household key here
+  }
   const me = sessionPerson(req), base = {ready: ready(), signedIn: false, label: serverLabel(), type: settings.server?.type, needsHttps: origin(req).needsHttps};
   if (!ready() || !me || !await stillWelcome(me)) return base;
   const now = person(me.id);
@@ -771,8 +790,8 @@ const POST = {
   '/api/logout': ['person', (b, req) => { delete sessions[sessionKey(req)]; saveSessions(); return {}; }],
   '/api/me': ['person', updateMe],
   '/api/pick': ['person', pick, 'key'],
-  '/api/votes/send': ['person', sendMovie, 'key'],
-  '/api/votes/answer': ['person', votes.answer, 'key'],
+  '/api/votes/send': ['person', named(sendMovie), 'key'],
+  '/api/votes/answer': ['person', named(votes.answer), 'key'],
   '/api/votes/end': ['person', votes.end, 'key'],
   '/api/keys/new': ['person', newKey],
   '/api/keys/cancel': ['person', cancelKey],
@@ -840,10 +859,10 @@ async function handle(req, res){
   if (p === '/api/status') return json(await status(req));
   if (!p.startsWith('/api/')) throw new Fail(404, 'Not found');
   const me = await need(req, false, !p.startsWith('/api/tmdb/'));      // everything below needs a signed-in person
-  if (p === '/api/votes') return json(votes.list(me));
+  if (p === '/api/votes') return json(req.household && !req.as ? votes.everyone() : votes.list(me));
   if (p === '/api/options') return json(await filterOptions(url, me));
   const image = p.match(/^\/api\/(poster|backdrop)\/([0-9a-f-]{36})\/([0-9a-z-]{1,36})$/i);
-  if (image) return picture(image[1], image[2], image[3], me, res);
+  if (image) return picture(image[1], image[2], image[3], req.household && household().find(x => x.id === image[2]) || me, res);
   if (p === '/api/trailer') return json(await trailer(url));
   if (p.startsWith('/api/tmdb/') && TMDB_OPEN.test(p.slice(9))) return json(await tmdb(p.slice(9), url.searchParams));
   throw new Fail(404, 'Not found');

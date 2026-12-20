@@ -389,7 +389,7 @@ check('a key picks and votes as its owner, and nothing else', {}, async w => {
   const bearer = k => (route, body, h) => w.call(route, body, {'X-Session': '', Authorization: 'Bearer ' + k, ...h}), ha = bearer(key);
   assert.match(key, /^ots_[\w-]{43}$/); assert.deepEqual([keys.length, keys[0].name, keys[0].used], [1, 'Home Assistant', 0]);
   assert.ok(!w.file('keys.json').includes(key)); assert.ok(!JSON.stringify(await sam('/status')).includes(key), 'shown only once');
-  const s = await ha('/status'); assert.deepEqual(s, {me: {id: ids.sam, name: 'sam'}, version: s.version, people: [{id: ids.sam, name: 'sam'}, {id: ids.alex, name: 'alex'}], together: true, streaming: [], status: 200});
+  const s = await ha('/status'); assert.deepEqual(s, {me: {id: ids.sam, name: 'sam'}, version: s.version, people: [{id: ids.sam, name: 'sam'}, {id: ids.alex, name: 'alex'}], together: true, streaming: [], household: null, status: 200});
   const d = await pick(ha); assert.equal(d.library, 620); assert.equal((await ha('/options')).genres.length, 5); assert.equal((await pick(ha, 'together', {unwatched: true})).library, 207);
   let p = d; while (!p.movie.poster) p = await pick(ha);
   assert.equal((await fetch(`${w.url}/${p.movie.poster}`, {headers: {Authorization: 'Bearer ' + key}})).status, 200);
@@ -403,6 +403,45 @@ check('a key picks and votes as its owner, and nothing else', {}, async w => {
   assert.equal((await bearer('ots_x')('/status', null, {'X-Session': w.session})).status, 401, 'a wrong key isn’t rescued by a session');
   assert.equal((await w.call('/status', null, {Authorization: 'Basic abc'})).signedIn, true, 'other kinds of sign-in, such as a proxy’s, are ignored');
 });
+check('a key for everyone works for whoever picks together, and nobody else', {}, async w => {
+  const {sam, alex, ids, see} = await voteWorld(w), kim = await w.as('kim'), k = (await kim('/status')).me.id;
+  assert.equal((await alex('/keys/new', {name: 'x', household: true})).status, 403, 'only administrators can make one');
+  const {key} = await sam('/keys/new', {name: 'Home Assistant', household: true}), ha = (route, body) => w.call(route, body, {'X-Session': '', Authorization: 'Bearer ' + key}), votes = async () => (await ha('/votes')).votes;
+  const s = await ha('/status'); assert.deepEqual(s.people.map(p => p.name), ['sam', 'alex']); assert.match(s.household, /^[0-9a-f]{32}$/);
+  assert.equal((await ha('/status?as=' + ids.alex)).me.name, 'alex'); assert.equal((await ha('/status')).household, s.household);
+  for (const route of ['/status', '/votes', '/options']) assert.equal((await ha(`${route}?as=${k}`)).status, 404, 'kim hasn’t agreed');
+  assert.equal((await ha('/pick?as=' + ids.sam, {filters: {unwatched: true}})).library, 413); assert.equal((await ha('/pick?as=' + ids.alex, {filters: {unwatched: true}})).library, 310);
+  assert.equal((await ha('/settings/no-streaming?as=' + ids.sam, {})).status, 403); assert.equal((await ha('/keys/new', {name: 'x'})).status, 403);
+
+  const {movie} = await ha('/pick?as=' + ids.sam, {}), body = {to: ids.alex, movie: movie.id, filters: {}};
+  assert.equal((await ha('/votes/send', body)).status, 400, 'has to say who'); await ha('/votes/send?as=' + ids.sam, body);
+  let [v] = await votes(); assert.deepEqual([v.state, v.turn, v.movie.id, v.people.map(p => [p.name, p.yes])], ['open', ids.alex, movie.id, [['sam', true], ['alex', false]]]);
+  assert.equal((await ha('/votes/answer', {id: v.id, movie: movie.id, yes: true})).status, 400);
+  const [next] = (await ha('/votes/answer?as=' + ids.alex, {id: v.id, movie: movie.id, yes: false})).votes; assert.equal(next.state, 'yours');
+  [v] = await votes(); assert.deepEqual([v.turn, v.movie], [ids.alex, null], 'still choosing');
+  await ha('/votes/answer?as=' + ids.alex, {id: v.id, movie: next.movie.id, yes: true}); assert.equal((await votes())[0].turn, ids.sam);
+  await sam('/votes/answer', {id: v.id, movie: next.movie.id, yes: true});
+  [v] = await votes(); assert.deepEqual([v.state, v.turn, v.movie.id, v.people.every(p => p.yes)], ['agreed', null, next.movie.id, true]);
+
+  await alex('/votes/end', {id: v.id}); assert.deepEqual(await votes(), [], 'cleared by either'); assert.equal((await see(sam)).length, 1, 'but sam still has it in the app');
+  await ha('/votes/send?as=' + ids.alex, {...body, to: ids.sam}); [v] = await votes(); await ha('/votes/answer?as=' + ids.sam, {id: v.id, movie: movie.id, yes: true});
+  assert.deepEqual((await ha('/votes/end', {id: v.id})).votes, []); assert.deepEqual([await see(sam), await see(alex)], [[], []], 'cleared there, it’s cleared for both'); assert.equal((await ha('/votes/end', {id: v.id})).over, true);
+
+  let d; do d = await ha('/pick?as=' + ids.alex, {}); while (!d.movie.poster); assert.equal((await fetch(`${w.url}/${d.movie.poster}`, {headers: {Authorization: 'Bearer ' + key}})).status, 200);
+  assert.equal((await fetch(`${w.url}/api/poster/${k}/${d.movie.id}`, {headers: {Authorization: 'Bearer ' + key}})).status, 404);
+  await alex('/me', {share: false}); assert.equal((await ha('/pick?as=' + ids.alex, {})).status, 404, 'stops when they stop sharing');
+  const own = (await sam('/keys/new', {name: 'mine'})).key; assert.equal((await w.call('/votes?as=' + ids.alex, null, {'X-Session': '', Authorization: 'Bearer ' + own})).status, 403);
+});
+check('a key for everyone belongs to the administrators', {}, async w => {
+  await w.setUp(); const {key, keys} = await w.call('/keys/new', {name: 'HA', household: true}), ha = () => w.call('/status', null, {'X-Session': '', Authorization: 'Bearer ' + key});
+  assert.equal(keys[0].household, true); const alex = await w.as('alex'); assert.deepEqual((await alex('/status')).keys, []);
+  await alex('/keys/cancel', {id: keys[0].id}); assert.equal((await ha()).status, 200, 'alex isn’t one');
+  const edit = async change => { await w.down(); const s = JSON.parse(w.file('settings.json')); s.people.forEach(change); fs.writeFileSync(path.join(w.data, 'settings.json'), JSON.stringify(s)); await w.up(); };
+  await edit(p => { if (p.user === 'alex') p.owner = true; });
+  assert.deepEqual((await alex('/status')).keys.map(x => [x.name, x.by]), [['HA', 'sam']]); assert.equal((await ha()).status, 200);
+  await alex('/keys/cancel', {id: keys[0].id}); assert.equal((await ha()).status, 401);
+});
+
 check('keys end when cancelled, with the person, and with signing everyone out', {}, async w => {
   await w.setUp(); const alex = await w.as('alex'), id = (await alex('/status')).me.id;
   const make = async (call, name) => { const {key, error} = await call('/keys/new', {name}); return Object.assign(() => w.call('/votes', null, {'X-Session': '', Authorization: 'Bearer ' + key}).then(r => r.status), {error}); };
