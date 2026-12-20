@@ -9,7 +9,7 @@ const titles = list => and(list.map(m => m.title));
 /* ---------- sending ---------- */
 function offerToSend(){
   const list = others(), sent = votes.some(v => v.state === 'theirs' && v.movie?.id === current?.id);
-  $('send').hidden = !list.length || !current || current.services?.length === 0;      // nowhere to watch it, so nothing to vote on
+  $('send').hidden = !list.length || !current || (current.services?.length === 0 && !app.hasSeerr);      // nowhere to watch it, and no way to ask for it
   $('send').disabled = sent;
   $('send').textContent = sent ? 'Sent' : list.length === 1 ? `Send to ${list[0].name}` : 'Send to…';
   const added = aside.some(m => m.id === current?.id);

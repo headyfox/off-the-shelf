@@ -104,7 +104,7 @@ check('nothing is given away before signing in', {}, async w => {
       const d = await w.call(route, null, {'X-Session': session});
       assert.equal(d.status, 401, route); assert.equal(d.login, true);
     }
-  for (const route of ['/me', '/pick', '/votes/send', '/votes/answer', '/votes/end', '/votes/add', '/votes/remove', '/notify/on', '/notify/off', '/notify/test', '/keys/new', '/keys/cancel', '/logout', '/settings/tmdb', '/settings/services', '/settings/no-streaming', '/settings/address', '/settings/new-people', '/settings/remove', '/settings/sign-out-all'])
+  for (const route of ['/me', '/pick', '/votes/send', '/votes/answer', '/votes/end', '/votes/add', '/votes/remove', '/seerr/request', '/notify/on', '/notify/off', '/notify/test', '/keys/new', '/keys/cancel', '/logout', '/settings/tmdb', '/settings/services', '/settings/no-streaming', '/settings/address', '/settings/new-people', '/settings/remove', '/settings/sign-out-all'])
     assert.equal((await w.call(route, {}, out)).status, 401, route);
   for (const route of ['/setup/server', '/setup/account', '/setup/plex/start', '/setup/plex/check', '/setup/plex/connect'])
     for (const h of [out, {}]) assert.equal((await w.call(route, {type: 'jellyfin', server: w.at.emby}, h)).status, 403, 'setup is closed: ' + route);
@@ -415,6 +415,57 @@ check('options: a movie someone searched for isn’t replaced by another one', {
   await sam('/votes/send', {to: ids.alex, movie: m.id, specific: true, filters: {}}); assert.equal((await answer(alex, true)).votes[0].state, 'agreed');
   await sam('/votes/send', {to: ids.alex, movie: m.id, filters: {}}); assert.equal((await answer(alex, false)).votes[0].state, 'yours', 'a picked one still is');
 });
+/* ---------- Seerr ---------- */
+check('seerr: connecting', {}, async w => {
+  await w.setUp(); const alex = await w.as('alex');
+  assert.equal((await alex('/settings/seerr', {url: w.at.seerr, key: 'seerr-key'})).status, 403, 'administrators only');
+  assert.match((await w.call('/settings/seerr', {url: w.at.seerr, key: 'wrong-key'})).error, /didn’t accept that API key/);
+  assert.match((await w.call('/settings/seerr', {url: w.at.jellyfin, key: 'seerr-key'})).error, /isn’t Seerr/);
+  assert.match((await w.call('/settings/seerr', {url: 'localhost:5055', key: 'seerr-key'})).error, /localhost/);
+  const done = await w.call('/settings/seerr', {url: w.at.seerr, key: 'seerr-key'});
+  assert.equal(done.seerr, 'http://' + w.at.seerr);
+  assert.ok(!JSON.stringify(done).includes('seerr-key') && !JSON.stringify(await alex('/status')).includes('seerr-key'), 'the key never leaves the server');
+  assert.equal((await alex('/status')).hasSeerr, true); assert.equal((await alex('/status')).seerr, undefined, 'only administrators see the address');
+  assert.deepEqual((await w.call('/settings/no-seerr', {})).seerr, ''); assert.equal((await w.call('/seerr?tmdb=5001')).state, null);
+});
+check('seerr: finding and requesting', {}, async w => {
+  await w.setUp(); await w.call('/settings/seerr', {url: w.at.seerr, key: 'seerr-key'});
+  const alex = await w.as('alex'), kim = await w.as('kim'), sam = w.call;
+  // without streaming, search finds the rest through Seerr
+  const found = (await sam('/search?q=' + encodeURIComponent(title(5010)))).movies, gone = found.find(m => m.tmdb === '5010');
+  assert.deepEqual([gone.id, gone.services, gone.title], ['tmdb-5010', [], title(5010)]);
+  assert.deepEqual(await sam('/seerr?tmdb=5003'), {state: 'available', status: 200});
+  assert.deepEqual(await sam('/seerr?tmdb=5004'), {state: 'requested', waiting: true, status: 200});
+  assert.deepEqual(await sam('/seerr?tmdb=5010'), {state: 'none', status: 200});
+  assert.equal((await sam('/seerr?tmdb=abc')).status, 400);
+
+  assert.deepEqual(await sam('/seerr/request', {tmdb: 5010}), {state: 'requested', waiting: true, status: 200}, 'sam’s wait for approval');
+  assert.deepEqual(await alex('/seerr/request', {tmdb: '5011'}), {state: 'requested', waiting: false, status: 200}, 'found by name');
+  assert.deepEqual(w.seerr.requests, [{by: 7, tmdb: 5010, type: 'movie'}, {by: 9, tmdb: 5011, type: 'movie'}], 'each as themselves');
+  assert.equal((await alex('/seerr/request', {tmdb: 5010})).state, 'requested', 'asking twice is fine');
+  assert.match((await kim('/seerr/request', {tmdb: 5012})).error, /doesn’t have an account for kim/);
+  assert.match((await sam('/seerr/request', {tmdb: 5005})).error, /Seerr said: This media is blocklisted/);
+  assert.equal(w.seerr.requests.length, 2);
+
+  // a movie nobody has can be sent to vote on, now that it can be asked for
+  await sam('/me', {share: true}); await alex('/me', {share: true});
+  const to = (await alex('/status')).me.id;
+  await sam('/votes/send', {to, movie: 'tmdb-5012', specific: true, filters: {}});
+  const [v] = (await alex('/votes')).votes;
+  assert.deepEqual([v.state, v.movie.title, v.movie.services, v.movie.trailers], ['yours', title(5012), [], ['sre00005012']]);
+  await alex('/votes/answer', {id: v.id, movie: v.movie.id, yes: true});
+  assert.equal((await alex('/votes')).votes[0].state, 'agreed');
+  // and with a key
+  const {key} = await alex('/keys/new', {name: 'HA'});
+  assert.equal((await w.call('/seerr/request', {tmdb: 5012}, {'X-Session': '', Authorization: 'Bearer ' + key})).state, 'requested');
+  assert.equal(w.seerr.requests.at(-1).by, 9);
+});
+check('seerr: without it, a movie nobody has can’t be sent', {}, async w => {
+  await w.setUp(); const alex = await w.as('alex'); await w.call('/me', {share: true}); await alex('/me', {share: true});
+  await w.call('/settings/tmdb', {key: 'tmdb-key'}); await w.call('/settings/services', {region: 'US', services: [{id: 8, name: 'Netflix'}]});
+  assert.equal((await w.call('/votes/send', {to: (await alex('/status')).me.id, movie: 'tmdb-5002', filters: {}})).status, 404);
+});
+
 check('options: with a key for everyone', {}, async w => {
   const {sam, ids} = await voteWorld(w), {key} = await sam('/keys/new', {name: 'HA', household: true}), ha = (route, body) => w.call(route, body, {'X-Session': '', Authorization: 'Bearer ' + key});
   const [a, b] = (await ha('/search?q=jury')).movies; assert.equal((await ha('/votes/add', {movie: a.id})).status, 400, 'has to say who');

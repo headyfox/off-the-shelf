@@ -12,6 +12,7 @@ Can't decide what to watch? Off the Shelf picks a random movie from your Jellyfi
 - **Vote on it.** Send a movie to someone, and it goes back and forth until you both say yes. Or send two or three to choose from.
 - **Streaming services** such as Netflix and Hulu, by country. This part is optional.
 - **Trailers** open in a window inside the picker, when there's one on YouTube.
+- **Request what you don't have** through Seerr. This part is optional too.
 
 > **Early release.** The automated tests use stand-in servers. If you try it with a real Jellyfin, Emby or Plex server, please open an issue and say how it went.
 
@@ -134,6 +135,16 @@ After either command, run `docker restart off-the-shelf`.
 
 Environment variables: `ALLOW_HTTP` (lets people sign in from outside without https, which exposes their passwords) and `PORT` (default `8095`, inside the container).
 
+## Seerr
+
+If you run [Seerr](https://github.com/seerr-team/seerr), an administrator can connect it under Settings > Seerr, with its address and the API key from Seerr's Settings > General. Search then finds movies you don't have yet, and they get a **Request** button:
+
+- Picking just for yourself, it's there straight away.
+- Picking together, it appears once you've both said yes to the movie.
+- Never for a movie in your library, or on a streaming service you've ticked.
+
+Each request goes in under the person's own Seerr account, so Seerr's approval and limits still apply. Seerr knows people by the same Jellyfin, Emby or Plex account, or else by the same name. Someone without a Seerr account is told so.
+
 ## Home Assistant
 
 Go to Settings > Dashboards > Add dashboard > Webpage, and enter the picker's address. Someone has to sign in once on each screen. If you open Home Assistant over https, the picker needs an https address too.
@@ -157,6 +168,8 @@ Send the key as `Authorization: Bearer YOUR-KEY`. These may still change before 
 | `POST /api/pick` | Picks a movie. All optional: `{"who": "together", "filters": {"genre": "Comedy", "length": 120, "decade": 1990, "unwatched": true, "where": ["library", "8"]}}` |
 | `GET /api/options` | The genres and decades to choose from |
 | `GET /api/search?q=dune` | Finds movies by name. `services` is empty for ones that aren't on yours |
+| `GET /api/seerr?tmdb=438631` | Whether Seerr has a movie: `{"state": "available"}`, `"requested"` (with `waiting` while it needs approval), `"none"`, or `null` without Seerr |
+| `POST /api/seerr/request` | Requests a movie in Seerr as the key's person: `{"tmdb": 438631}` |
 | `GET /api/votes` | Votes in progress |
 | `POST /api/votes/send` | Sends a movie to someone: `{"to": "PERSON-ID", "movie": "MOVIE-ID", "filters": {}}`. With `"specific": true`, a no ends the vote instead of picking another. With `"movies": ["ID", "ID"]`, they choose one of two or three |
 | `POST /api/votes/add`, `/remove` | Puts a movie aside to send later, or takes it out: `{"movie": "MOVIE-ID"}` |
@@ -169,8 +182,8 @@ Send `Content-Type: application/json` with the `POST` ones. Picture addresses in
 
 ## Privacy
 
-- Sign-in tokens and your TMDB key stay in the `/data` volume and are never sent to the browser. They aren't encrypted there, so treat that volume as private.
-- There is no tracking. The app talks only to your media server and, if you use them, plex.tv, TMDB, YouTube and your browser's notification service. Notifications are encrypted, so that service can't read them. It asks YouTube whether a trailer can be played, and your browser loads the player only when you press Trailer. Streaming logos and artwork load from TMDB's image server.
+- Sign-in tokens, your TMDB key and your Seerr key stay in the `/data` volume and are never sent to the browser. They aren't encrypted there, so treat that volume as private.
+- There is no tracking. The app talks only to your media server and, if you use them, plex.tv, TMDB, Seerr, YouTube and your browser's notification service. Notifications are encrypted, so that service can't read them. It asks YouTube whether a trailer can be played, and your browser loads the player only when you press Trailer. Streaming logos and artwork load from TMDB's image server.
 - To disconnect it, remove "Movie picker" from Devices in Jellyfin or Emby, or from Authorized Devices in Plex.
 
 ## Limits

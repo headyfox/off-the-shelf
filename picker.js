@@ -201,6 +201,6 @@ module.exports = tmdb => {
   // One movie by its TMDB id, if it's on these services.
   const onStreaming = (id, stream) => verify({tmdb: id}, stream);
 
-  return {catalog, choose, onStreaming, search};
+  return {catalog, choose, onStreaming, details: (id, stream) => lookAt({tmdb: id}, stream), search};
 };
-Object.assign(module.exports, {fromLibrary, combine, cleanFilters, matches, places, options, chooseLibrary, searchLibrary});
+Object.assign(module.exports, {fit, fromLibrary, combine, cleanFilters, matches, places, options, chooseLibrary, searchLibrary});

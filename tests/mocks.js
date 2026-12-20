@@ -128,6 +128,38 @@ const tmdbServer = () => ({start: () => listen(({p, q, send}) => {
   send({id: i, title: m.title, release_date: `${m.year}-03-04`, overview: PLOT, poster_path: null, runtime: m.minutes, genres: [{name: m.genre}], release_dates: {results: []}, 'watch/providers': {results: {US: {link: `https://www.themoviedb.org/movie/${i}/watch?locale=US`, [i % 2 ? 'flatrate' : 'rent']: [{provider_id: 8, provider_name: 'Netflix'}, ...(i % 6 === 3 ? [{provider_id: 15, provider_name: 'Hulu'}] : [])]}}}});
 })});
 
+// Stands in for Seerr, with the API key "seerr-key". sam is known by Jellyfin id, alex only by name, and kim isn't there.
+// 5003 is already available, 5004 has been asked for, and 5005 is blocked. sam's requests wait for approval, alex's don't.
+function seerrServer(){
+  const users = [{id: 1, displayName: 'Admin', username: 'admin'}, {id: 7, jellyfinUserId: 'u-sam', jellyfinUsername: 'sam'}, {id: 9, jellyfinUserId: 'someone-else', jellyfinUsername: 'Alex'}];
+  const requests = [], media = new Map([[5003, {status: 5, requests: []}], [5004, {status: 2, requests: [{status: 1}]}]]);
+  return {requests, start: () => listen(({req, p, q, body, send}) => {
+    if (p === '/api/v1/status') return send({version: '3.0.0', commitTag: 'local'});
+    if (req.headers['x-api-key'] !== 'seerr-key') return send({message: 'Unauthorized'}, 401);
+    const as = +req.headers['x-api-user'] || 1;
+    if (p === '/api/v1/settings/main') return send({apiKey: 'seerr-key', applicationTitle: 'Seerr'});
+    if (p === '/api/v1/user') return send({pageInfo: {results: users.length}, results: users});
+    if (p === '/api/v1/search') {
+      const words = q.query.toLowerCase().split(' '), hits = Array.from({length: 900}, (_, i) => 5001 + i).filter(i => words.every(w => title(i).toLowerCase().includes(w)));
+      return send({results: hits.slice(0, 20).map(i => ({id: i, mediaType: 'movie', title: title(i), releaseDate: `${movie(i).year}-03-04`, overview: PLOT, posterPath: null}))});
+    }
+    const one = /^\/api\/v1\/movie\/(\d+)$/.exec(p);
+    if (one) {
+      const i = +one[1], m = movie(i);
+      return send({id: i, title: m.title, releaseDate: `${m.year}-03-04`, runtime: m.minutes, overview: PLOT, posterPath: null, relatedVideos: [{site: 'YouTube', type: 'Trailer', key: video('sre', i)}], mediaInfo: media.get(i)});
+    }
+    if (p === '/api/v1/request' && req.method === 'POST') {
+      if (body.mediaId === 5005) return send({message: 'This media is blocklisted.'}, 403);
+      if (media.get(body.mediaId)?.requests.length) return send({message: 'Request for this media already exists.'}, 409);
+      const r = {status: as === 9 ? 2 : 1};
+      requests.push({by: as, tmdb: body.mediaId, type: body.mediaType});
+      media.set(body.mediaId, {status: 2, requests: [r]});
+      return send({id: requests.length, ...r}, 201);
+    }
+    send({message: 'Not found'}, 404);
+  })};
+}
+
 // Stands in for Apple's and Google's notification services, and for the phone that reads the message. It checks the signature and decrypts like they do.
 function pushService(){
   const got = [], phones = new Map(), hmac = (key, ...parts) => crypto.createHmac('sha256', key).update(Buffer.concat(parts.map(x => Buffer.from(x, 'latin1')))).digest();
@@ -155,4 +187,4 @@ function pushService(){
   })};
 }
 
-module.exports = {pushService, mediaServer, plexServer, tmdbServer, youtube, video, watched, title};
+module.exports = {pushService, mediaServer, plexServer, tmdbServer, seerrServer, youtube, video, watched, title};
