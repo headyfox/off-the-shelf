@@ -334,8 +334,8 @@ check('searching for a movie and sending it', {}, async w => {
 
   await page.locator('#searchButton').click(); assert.equal(await page.locator('#searchText').inputValue(), title(3), 'the last search is still there');
   await page.locator('#searchText').fill('nothing like this'); await page.locator('#searchSays', {hasText: 'Nothing found'}).waitFor(); assert.equal(await page.locator('.result').count(), 0);
-  await page.locator('#searchText').fill(title(5002)); const off = page.locator('.result.missing').first(); await off.waitFor(); assert.match(await off.innerText(), /Not on your services/);
-  await off.click(); await ready(page); assert.match(await text(page, '#facts'), /not on your services/); assert.equal(await page.locator('#send').isVisible(), false); assert.equal(await text(page, '#open'), 'See it on TMDB');
+  await page.locator('#searchText').fill(title(5002)); const off = page.locator('.result.missing').first(); await off.waitFor(); assert.match(await off.innerText(), /Not in your library or on your services/);
+  await off.click(); await ready(page); assert.match(await text(page, '#facts'), /not in your library or on your services/); assert.equal(await page.locator('#send').isVisible(), false); assert.equal(await text(page, '#open'), 'See it on TMDB');
   await page.route('**/api/search*', r => r.abort()); await page.locator('#searchButton').click(); await page.locator('#searchText').fill('jury'); await page.locator('#searchSays', {hasText: 'Can’t reach'}).waitFor();
   await page.unroute('**/api/search*'); await page.locator('#searchText').press('Enter'); await page.locator('.result').first().waitFor();
   await page.locator('#searchClose').click(); await page.locator('#search').waitFor({state: 'hidden'});
@@ -371,4 +371,41 @@ check('sending several movies to choose from', {}, async w => {
   // and on both of two
   await add(3); await add(7); await sam.getByRole('button', {name: 'Send both to alex'}).click(); await sam.locator('#votes .vote', {hasText: 'Waiting for alex to choose'}).waitFor();
   await alex.reload(); await alex.locator('#none', {hasText: 'Neither of these'}).click(); await ready(alex); await now(sam); await sam.locator('#cleared[open]', {hasText: 'alex passed on both'}).waitFor();
+});
+
+check('requesting with Seerr', {}, async w => {
+  await w.setUp(); const alexApi = await w.as('alex'); await w.call('/me', {share: true}); await alexApi('/me', {share: true});
+  const sam = await device(w), alex = await device(w, {viewport: {width: 390, height: 780}, hasTouch: true});
+  for (const page of [sam, alex]) { await page.waitForURL('**/signin'); await page.evaluate(() => store.set('noNotify', true)); }
+  await signIn(sam, 'sam'); await ready(sam);
+
+  // connected in Settings
+  await sam.goto(w.url + '/settings');
+  const form = sam.locator('#seerrForm');
+  await form.getByLabel('Seerr address').fill(w.at.seerr); await form.getByLabel('API key').fill('seerr-key'); await form.getByRole('button', {name: 'Connect Seerr'}).click();
+  await sam.locator('#seerrOn', {hasText: `Connected to http://${w.at.seerr}`}).waitFor();
+  assert.equal(await form.getByLabel('API key').inputValue(), '');
+  await sam.goto(w.url); await ready(sam);
+
+  const find = async (page, n) => { await page.locator('#searchButton').click(); await page.locator('#searchText').fill(title(n)); await page.locator('.result', {hasText: title(n)}).first().click(); await page.locator('#title', {hasText: title(n)}).waitFor(); };
+  // just for yourself: a Request button straight away, and not for a movie in the library
+  await sam.locator('#who input[value]').first().check();
+  await find(sam, 5010);
+  assert.match(await text(sam, '#facts'), /not in your library/);
+  await sam.locator('#request', {hasText: /^Request$/}).click();
+  await sam.locator('#request:disabled', {hasText: 'Requested, waiting for approval'}).waitFor();
+  assert.deepEqual(w.seerr.requests.map(r => r.tmdb), [5010]);
+  await find(sam, 3); assert.equal(await sam.locator('#request').isVisible(), false);
+  await find(sam, 5003); await sam.locator('#request:disabled', {hasText: 'Already in Seerr'}).waitFor();
+
+  // together: only once you've both said yes
+  await sam.locator('#who input[value=together]').check(); await ready(sam);
+  await find(sam, 5012); await sam.waitForTimeout(500);
+  assert.equal(await sam.locator('#request').isVisible(), false);
+  await sam.locator('#send').click(); await sam.locator('#votes .vote', {hasText: 'Waiting for alex'}).waitFor();
+  await signIn(alex, 'alex'); await alex.locator('body.voting #yes:enabled').waitFor();
+  assert.equal(await alex.locator('#request').isVisible(), false, 'not while voting');
+  await alex.locator('#yes').click(); await alex.locator('#ask', {hasText: 'You and sam both said yes'}).waitFor();
+  await alex.locator('#request', {hasText: /^Request$/}).click(); await alex.locator('#request', {hasText: /^Requested$/}).waitFor();
+  assert.deepEqual(w.seerr.requests.at(-1), {by: 9, tmdb: 5012, type: 'movie'});
 });

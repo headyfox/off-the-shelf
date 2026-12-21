@@ -65,6 +65,16 @@
         <p><span id="serviceList"></span> <a id="streamingLink">Change</a></p>
       </section>
       <section class="card">
+        <h2>Seerr</h2>
+        <p>With Seerr connected, you can request movies you don’t have yet. Each request goes in under the person’s own Seerr account, so Seerr’s approval and limits still apply.</p>
+        <div id="seerrOn" hidden><p>Connected to <span id="seerrAddress"></span>.</p><div class="actions-row" id="seerrOff"></div></div>
+        <form id="seerrForm"><label>Seerr address <input name="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="192.168.1.50:5055"></label>
+          <label>API key <input name="key" type="password" autocomplete="off" spellcheck="false"></label>
+          <p class="hint">In Seerr, it’s under Settings > General. It stays on this server.</p>
+          <p class="error" role="alert"></p>
+          <button class="main-btn">Connect Seerr</button></form>
+      </section>
+      <section class="card">
         <h2>Media server</h2>
         <form id="addressForm"><label><span class="kind"></span> address <input name="server" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
           <label id="linkPart">Address for “Open in <span class="kind"></span>” <input name="link" autocapitalize="none" autocorrect="off" spellcheck="false"></label>

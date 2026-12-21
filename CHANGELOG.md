@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Request movies you don't have through Seerr, under your own Seerr account. Picking together, once you've both said yes
+
 ## 0.5.0
 
 - Search for a movie by name, in your library and on your streaming services

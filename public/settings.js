@@ -45,6 +45,10 @@ function show(){
   shownPeople = people;
   $('serviceList').textContent = app.hasTmdbKey && app.services.length ? app.services.map(x => x.name).join(', ') + '.' : 'No streaming services yet.';
   $('streamingLink').href = app.hasTmdbKey ? 'setup#services' : 'setup#tmdb';
+  $('seerrOn').hidden = !app.seerr; $('seerrAddress').textContent = app.seerr;
+  $('seerrForm').querySelector('.main-btn').textContent = app.seerr ? 'Save' : 'Connect Seerr';
+  if (!$('seerrOff').children.length) $('seerrOff').append(confirmButton('Disconnect', 'Yes, disconnect Seerr', () => change('/settings/no-seerr', {})));
+  if (!$('seerrForm').elements.url.value) $('seerrForm').elements.url.value = app.seerr;
   const f = $('addressForm').elements;
   f.server.value = app.server; f.link.value = app.link === app.server ? '' : app.link;
   f.link.placeholder = 'Same as above'; $('linkPart').hidden = app.type === 'plex';
@@ -99,6 +103,7 @@ $('share').onchange = () => change('/me', {share: $('share').checked});
 $('allowNew').onchange = () => change('/settings/new-people', {allow: $('allowNew').checked});
 $('signOut').onclick = async () => { await api('/logout', {}).catch(() => {}); toSignIn(); };
 $('signOutAll').replaceWith(confirmButton('Sign out every device', 'Yes, sign out everyone, including me', async () => { await api('/settings/sign-out-all', {}).catch(e => problem(e.message)); toSignIn(); }));
+onSubmit($('seerrForm'), async f => { app = {...app, ...await api('/settings/seerr', {url: f.url.value, key: f.key.value})}; f.key.value = ''; show(); });
 onSubmit($('addressForm'), async f => { app = {...app, ...await api('/settings/address', {server: f.server.value, link: f.link.value.trim()})}; show(); });
 
 api('/status').then(s => {

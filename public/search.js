@@ -34,7 +34,7 @@ function resultRow(m, choose = () => { $('search').close(); showFound({...m, sea
   const missing = m.services?.length === 0, places = and(m.services || [libraryLabel(), ...(m.also || [])]);
   b.type = 'button'; b.className = missing ? 'result missing' : 'result'; poster.className = 'thumb-poster';
   title.textContent = m.title + (m.year ? ` (${m.year})` : '');
-  where.textContent = [missing ? 'Not on your services' : m.from ? `On ${m.from}’s ${places}` : `On ${places}`, m.watched && (others().length ? `watched by ${and(m.seenBy)}` : 'watched before')].filter(Boolean).join(', ');
+  where.textContent = [missing ? notHere().replace(/^n/, 'N') : m.from ? `On ${m.from}’s ${places}` : `On ${places}`, m.watched && (others().length ? `watched by ${and(m.seenBy)}` : 'watched before')].filter(Boolean).join(', ');
   box.append(title, where); b.append(poster, box); li.append(b);
   b.onclick = choose;
   if (m.poster) loadPicture({poster: /^https:/.test(m.poster) ? m.poster.replace('/w780/', '/w185/') : m.poster + '&small'}, 'poster').then(img => { if (img) poster.append(img); });

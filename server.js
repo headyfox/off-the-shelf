@@ -10,6 +10,7 @@ const {pipeline} = require('node:stream/promises');
 const picker = require('./picker.js');
 const voting = require('./votes.js');
 const push = require('./push.js');
+const connectSeerr = require('./seerr.js');
 
 const PORT = +(process.env.PORT || 8095);
 const DATA = process.env.DATA_DIR || '/data';
@@ -257,9 +258,9 @@ function details(me){
     me: {id: me.id, name: me.name, admin: isAdmin(me), share: me.share}, version: VERSION, serverName: s.name,
     profiles: visible(me).map(({id, name}) => ({id, name, label: LABEL[s.type]})),
     keys: keysOf(me), askShare: me.share === null && settings.people.length > 1,
-    hasTmdbKey: !!settings.tmdbKey, region: settings.region, services: settings.services,
+    hasTmdbKey: !!settings.tmdbKey, region: settings.region, services: settings.services, hasSeerr: !!settings.seerr,
   };
-  if (isAdmin(me)) Object.assign(d, {failures, allowNew: settings.allowNew, server: s.server, link: s.link,
+  if (isAdmin(me)) Object.assign(d, {failures, allowNew: settings.allowNew, server: s.server, link: s.link, seerr: settings.seerr?.url || '',
     people: settings.people.map(p => ({id: p.id, name: p.name, user: p.user, owner: p.owner, admin: p.admin, stale: p.stale, devices: Object.values(sessions).filter(x => x.person === p.id && x.expires > Date.now()).length}))});
   return d;
 }
@@ -556,7 +557,8 @@ async function moviesFor(me, people, fresh){
 }
 
 /* ---------- picking ---------- */
-const {catalog, choose, onStreaming, search: searchStreaming} = picker((route, params) => tmdb(route, params));
+const {catalog, choose, onStreaming, details: tmdbDetails, search: searchStreaming} = picker((route, params) => tmdb(route, params));
+const seerr = connectSeerr({get: () => settings.seerr || null, Fail});
 const streaming = () => settings.tmdbKey && settings.services.length ? {region: settings.region, services: settings.services} : null;
 
 async function filterOptions(url, me){
@@ -591,7 +593,8 @@ async function pick({who, filters}, req, me){
 async function findMovies(url, me){
   const typed = (url.searchParams.get('q') || '').slice(0, 100), people = visible(me), stream = streaming(), by = new Map();
   if (typed.trim().length < 2) return {movies: [], trouble: ''};
-  const [movies, online] = await Promise.all([moviesFor(me, people), stream ? searchStreaming(typed, stream).catch(err => { if (!(err instanceof Fail)) throw err; return err; }) : []]);
+  const elsewhere = stream ? searchStreaming(typed, stream) : settings.seerr ? seerr.search(typed).then(list => list.map(m => ({m, fits: Math.max(1, picker.fit(m.title, typed))}))) : [];
+  const [movies, online] = await Promise.all([moviesFor(me, people), Promise.resolve(elsewhere).catch(err => { if (!(err instanceof Fail)) throw err; return err; })]);
   for (const m of movies) if (m.tmdb && !by.has(m.tmdb)) by.set(m.tmdb, m);
   const rows = new Map(picker.searchLibrary(movies, typed).slice(0, 40).map(({m, fits}) => [m, {movie: describe(m, people.length), also: [], fits, place: 99}]));
   if (!(online instanceof Fail)) online.forEach(({m, fits}, place) => {
@@ -660,8 +663,16 @@ async function notifyTest(b, req, me){
 
 /* ---------- voting ---------- */
 async function oneMovie(me, people, id){
-  const on = /^tmdb-(\d{1,9})$/.exec(id), m = on ? streaming() && await onStreaming(on[1], streaming()) : (await moviesFor(me, people)).find(x => x.id === id);
+  const on = /^tmdb-(\d{1,9})$/.exec(id);
+  const m = on ? await elsewhere(on[1]) : (await moviesFor(me, people)).find(x => x.id === id);
   return m ? describe(m, people.length) : null;
+}
+// A movie that isn't in the library. Without Seerr, it has to be on a streaming service to be worth voting on.
+async function elsewhere(tmdbId){
+  const stream = streaming();
+  if (!settings.seerr) return stream && await onStreaming(tmdbId, stream);
+  if (settings.tmdbKey) return tmdbDetails(tmdbId, stream || {region: settings.region, services: []});
+  return seerr.movie(tmdbId);
 }
 const votes = voting({
   saved: readFile('votes.json', []), save: list => { try { writeFile('votes.json', list); } catch {} }, visible, person, notify, Fail,      // without the file, votes only last until a restart
@@ -793,6 +804,23 @@ async function setTmdbKey({key}, req, me){
   save({tmdbKey: key});
   return details(person(me.id));
 }
+async function setSeerr({url, key}, req, me){
+  url = cleanServer(url, '192.168.1.50:5055'); key = String(key || '').trim();
+  if (!/^[\w+/=-]{6,200}$/.test(key)) throw new Fail(400, 'Paste the API key from Seerr’s Settings > General.');
+  await seerr.check(url, key);
+  save({seerr: {url, key}});
+  return details(person(me.id));
+}
+async function seerrState(url, me){
+  const tmdbId = /^\d{1,9}$/.exec(url.searchParams.get('tmdb') || '')?.[0];
+  if (!tmdbId) throw new Fail(400, 'Which movie?');
+  if (!settings.seerr) return {state: null};
+  return seerr.state(tmdbId);
+}
+async function requestMovie({tmdb: tmdbId}, req, me){
+  if (!/^\d{1,9}$/.test(String(tmdbId))) throw new Fail(400, 'Which movie?');
+  return seerr.request(String(tmdbId), me);
+}
 function setServices({region, services}, req, me){
   if (!/^[A-Z]{2}$/.test(region) || !Array.isArray(services)) throw new Fail(400, 'Choose a country and services.');
   save({region, services: services.slice(0, 100).map(x => ({id: +x?.id, name: String(x?.name).slice(0, 100)})).filter(x => Number.isInteger(x.id))});
@@ -825,6 +853,9 @@ const POST = {
   '/api/notify/off': ['person', notifyOff],
   '/api/notify/test': ['person', notifyTest],
   '/api/settings/tmdb': ['admin', setTmdbKey],
+  '/api/settings/seerr': ['admin', setSeerr],
+  '/api/settings/no-seerr': ['admin', (b, req, me) => { save({seerr: null}); return details(me); }],
+  '/api/seerr/request': ['person', requestMovie, 'key'],
   '/api/settings/services': ['admin', setServices],
   '/api/settings/no-streaming': ['admin', (b, req, me) => { save({tmdbKey: '', services: []}); return details(me); }],
   '/api/settings/address': ['admin', changeAddress],
@@ -891,6 +922,7 @@ async function handle(req, res){
   const image = p.match(/^\/api\/(poster|backdrop)\/([0-9a-f-]{36})\/([0-9a-z-]{1,36})$/i);
   if (image) return picture(image[1], image[2], image[3], req.household && household().find(x => x.id === image[2]) || me, res, url.searchParams.has('small'));
   if (p === '/api/trailer') return json(await trailer(url));
+  if (p === '/api/seerr') return json(await seerrState(url, me));
   if (p.startsWith('/api/tmdb/') && TMDB_OPEN.test(p.slice(9))) return json(await tmdb(p.slice(9), url.searchParams));
   throw new Fail(404, 'Not found');
 }

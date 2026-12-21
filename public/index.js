@@ -190,7 +190,7 @@ $('pick').onclick = () => pickOne();
 async function present(m, id){
   const art = await Promise.race([loadArt(m), new Promise(r => setTimeout(r, 4000, null))]);
   if (id !== run) return false;
-  show(m, art); findTrailer(m, id);
+  show(m, art); findTrailer(m, id); offerRequest(m, id);
   return true;
 }
 
@@ -249,6 +249,31 @@ function showArt(img){
   setTimeout(() => old.forEach(x => { if (x.src.startsWith('blob:')) URL.revokeObjectURL(x.src); x.remove(); }), img ? 650 : 0);   // after the new one has faded in
 }
 
+/* ---------- requesting with Seerr ---------- */
+// Only for a movie that's nowhere you can watch it now. Picking together, only once you've both said yes.
+const onTicked = m => m.services === null || m.services?.some(name => { const s = app.services.find(x => x.name === name); return !where || !s || where.includes(String(s.id)); });
+let requestFor = null;
+async function offerRequest(m, id){
+  $('request').hidden = true;
+  const together = vote ? vote.state !== 'agreed' : who === 'together';
+  if (!app.hasSeerr || !m.tmdb || onTicked(m) || together) return;
+  const now = await api('/seerr?tmdb=' + m.tmdb).catch(() => null);
+  if (id !== run || !now?.state) return;
+  showRequest(now); requestFor = m;
+}
+function showRequest({state, waiting}){
+  $('request').hidden = false;
+  $('request').disabled = state !== 'none';
+  $('request').textContent = state === 'available' ? 'Already in Seerr' : state === 'requested' ? (waiting ? 'Requested, waiting for approval' : 'Requested') : 'Request';
+}
+$('request').onclick = async () => {
+  const m = requestFor, id = run;
+  $('request').disabled = true; $('request').textContent = 'Requesting…';
+  try { const now = await api('/seerr/request', {tmdb: m.tmdb}); if (id === run) showRequest(now); }
+  catch (err) { if (id !== run) return; showRequest({state: 'none'}); say(err.message, 'error'); }
+};
+
+const notHere = () => streamingOn() ? 'not in your library or on your services' : 'not in your library';
 const and = list => list.length > 2 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list.join(' and ');
 function show(m, art){
   trailerId = null; $('trailerButton').hidden = true;
@@ -256,7 +281,7 @@ function show(m, art){
 
   const min = m.minutes, h = Math.floor(min / 60), label = app.profiles[0].label, where = and(m.services || [label, ...(m.also || [])]), missing = m.services?.length === 0;
   $('title').textContent = m.title; $('title').className = m.title.length > 26 ? 'long' : '';
-  $('facts').textContent = [m.year, min && (h ? `${h}h ${min % 60}m` : `${min}m`), m.rating, missing ? 'not on your services' : m.from ? `on ${m.from}’s ${where}` : `on ${where}`,
+  $('facts').textContent = [m.year, min && (h ? `${h}h ${min % 60}m` : `${min}m`), m.rating, missing ? notHere() : m.from ? `on ${m.from}’s ${where}` : `on ${where}`,
     m.watched && (vote || who === 'together' || m.searched && others().length ? 'watched by ' + m.seenBy.join(' and ') : 'watched before')].filter(Boolean).join(', ');
   $('overview').textContent = m.overview || 'No description available.';
   $('open').textContent = missing ? 'See it on TMDB' : m.services ? 'Where to stream it' : `Open in ${label}`;
