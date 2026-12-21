@@ -72,47 +72,13 @@ To build it yourself instead, clone this repository and run `docker compose up -
 - **Watch history is private** until people choose to share it. The picker asks each person once, and they can change their mind in Settings.
 - **Removing or disabling someone on the media server** ends their access here within about five minutes.
 
-## Putting it on the internet
+## HTTPS
 
-**Finish setup first.** Until then, the app only accepts setup from a home network, but some proxies hide where a visitor is coming from, so don't rely on that.
-
-Then put it behind a reverse proxy that provides https. The app refuses sign-ins from outside your home without it.
-
-**Caddy** needs two lines, and gets the certificate by itself:
-
-```
-movies.example.com {
-    reverse_proxy 192.168.1.20:8095
-}
-```
-
-**Nginx Proxy Manager:** add a proxy host for port 8095, request a certificate, and turn on Force SSL.
-
-**Your own nginx:** the app needs these headers to know where visitors are coming from:
-
-```
-proxy_set_header Host $host;
-proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-proxy_set_header X-Forwarded-Proto $scheme;
-```
-
-**Cloudflare Tunnel:** add a public hostname that points to `http://192.168.1.20:8095`. It should need nothing else, but it isn't part of the automatic tests like nginx and Caddy are.
-
-Only make the proxy reachable from the internet, not port 8095 itself.
-
-What the app does to protect itself:
-
-- Nothing about your library, people or server is shown before signing in.
-- Wrong passwords are limited for each account and each address. Administrators can see failed sign-ins in Settings, and they're in the container's log too, one line each, for tools like fail2ban: `Failed sign-in from 203.0.113.9: wrong password for sam`.
-- Passwords are passed to your media server and never saved.
-- Settings > **Sign out every device** ends every session, and cancels every key, at once.
-- The container runs as an ordinary user. With the install command or the compose file above, it's also read-only except for `/data`, and has no special permissions. The app itself can't open other files or start other programs.
-
-This hasn't had an independent security review. If you only want it for your own household, a VPN such as Tailscale is safer than putting it on the internet.
+Notifications need an https address, on phones and on computers. So does installing the picker as an app. Put it behind a reverse proxy that provides https, such as Caddy or Nginx Proxy Manager, pointing to port 8095.
 
 ## On your phone
 
-Off the Shelf can be installed like an app, and can send a notification when someone wants your vote. Both need an https address, such as one from the section above. To use it away from home, that address has to work from the internet.
+Off the Shelf can be installed like an app, and can send a notification when someone wants your vote. Both need an https address, as in the section above. To use it away from home, that address has to work from the internet.
 
 - **iPhone or iPad** (iOS 16.4 or newer): open the address in Safari, tap **Share**, then **Add to Home Screen**. Open it from the new icon and sign in there, because it's kept apart from Safari.
 - **Android:** open the address in Chrome, then choose **Install app** or **Add to Home screen** from the menu.
