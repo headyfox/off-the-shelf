@@ -12,10 +12,11 @@
 <link rel="stylesheet" href="forms.css">
 </head>
 <body>
-<main class="narrow step">
+<main class="settings step">
   <div class="top"><h1>Settings</h1><a href="./">Back to the picker</a></div>
   <p class="error" id="problem" role="alert"></p>
   <div id="all" hidden>
+    <div class="group">
     <section class="card" id="you">
       <h2>You</h2>
       <form id="nameForm"><label>Name in the picker <input name="name" maxlength="30" autocomplete="off"></label>
@@ -44,7 +45,9 @@
         <p class="error" role="alert"></p>
         <button class="main-btn">Create a key</button></form>
     </section>
+    </div>
     <div id="admin" hidden>
+      <div class="group">
       <section class="card">
         <h2>People</h2>
         <p>Anyone with a <span class="kind"></span> account on <span id="serverName"></span> gets a profile when they first sign in.</p>
@@ -60,6 +63,15 @@
         <ul class="rows" id="failures"></ul>
         <p class="hint">A few from your own devices are usually just typos. Lots from addresses you don’t know mean someone is guessing. They’re slowed down automatically.</p>
       </section>
+      </div>
+      <div class="group">
+      <section class="card">
+        <h2>Media server</h2>
+        <form id="addressForm"><label><span class="kind"></span> address <input name="server" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+          <label id="linkPart">Address for “Open in <span class="kind"></span>” <input name="link" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+          <p class="error" role="alert"></p>
+          <button class="main-btn">Save address</button></form>
+      </section>
       <section class="card">
         <h2>Streaming</h2>
         <p><span id="serviceList"></span> <a id="streamingLink">Change</a></p>
@@ -74,16 +86,10 @@
           <p class="error" role="alert"></p>
           <button class="main-btn">Connect Seerr</button></form>
       </section>
-      <section class="card">
-        <h2>Media server</h2>
-        <form id="addressForm"><label><span class="kind"></span> address <input name="server" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
-          <label id="linkPart">Address for “Open in <span class="kind"></span>” <input name="link" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
-          <p class="error" role="alert"></p>
-          <button class="main-btn">Save address</button></form>
-      </section>
+      </div>
     </div>
-    <p class="hint" id="version"></p>
   </div>
+  <p class="hint" id="version"></p>
 </main>
 <script src="common.js"></script>
 <script src="device.js"></script>

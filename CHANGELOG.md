@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0-beta.2
+
+- Settings fills the window: three columns on a desktop, two on a tablet, one on a phone
+
 ## 0.6.0-beta.1
 
 A test version. Install it with `--beta`, as the README says.

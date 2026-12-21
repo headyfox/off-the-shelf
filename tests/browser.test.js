@@ -458,3 +458,17 @@ check('group polls: three people, a yes, and a tie', {env: {POLL_MINUTE_MS: '600
   assert.match(await text(sam, '#ask'), /^Poll from alex/);
   await sam.locator('#yes').click(); await sam.locator('#ask', {hasText: 'Tonight’s movie. Most of you said yes'}).waitFor();
 });
+
+check('settings fits the screen it is on', {}, async w => {
+  await w.setUp(); await w.as('alex');
+  const lefts = page => page.locator('section.card:visible').evaluateAll(all => [...new Set(all.map(x => Math.round(x.getBoundingClientRect().left)))].length);
+  for (const [user, sizes] of [['sam', [[1920, 3], [1280, 3], [820, 2], [390, 1], [320, 1]]], ['alex', [[1280, 3], [820, 2], [390, 1]]]]) {
+    const page = await device(w); await page.waitForURL('**/signin'); await signIn(page, user); await page.waitForURL(u => !u.pathname.endsWith('/signin'));
+    await page.goto(w.url + '/settings'); await page.locator('#you').waitFor();
+    for (const [width, columns] of sizes) {
+      await page.setViewportSize({width, height: 800});
+      assert.equal(await lefts(page), columns, `${user} at ${width}`);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, `${user} at ${width} fits`);
+    }
+  }
+});

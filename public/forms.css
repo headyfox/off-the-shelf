@@ -47,3 +47,20 @@ section.card p{margin:0 0 14px}
 section.card label.check{display:flex;margin:0 0 6px}
 section.card form{margin:0}
 .top{display:flex;justify-content:space-between;align-items:center;gap:20px}
+
+/* Settings fills the window: one column on a phone, two on a tablet, three on a desktop. Each group stays in its own column, so nothing jumps across when a section grows. */
+.settings{padding:clamp(20px,4vh,40px) clamp(20px,3vw,48px) 40px}
+.settings input:not([type=checkbox]){max-width:640px}
+.settings p{max-width:62ch}
+.settings .rows+.hint{margin-top:0}
+.group{min-width:0}
+@media(min-width:700px){
+  #all{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(32px,3.5vw,64px);align-items:start}
+  /* someone who isn't an administrator has only the first group, so its sections get the columns instead */
+  #all:has(#admin[hidden]){display:block}
+  #all:has(#admin[hidden]) .group{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 clamp(32px,3.5vw,64px);align-items:start}
+}
+@media(min-width:1200px){
+  #all{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #admin{display:contents}
+}
