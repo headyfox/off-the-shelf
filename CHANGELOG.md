@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.1
 
 - Request movies you don't have through Seerr, under your own Seerr account. Picking together, once you've both said yes
 
