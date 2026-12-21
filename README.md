@@ -63,7 +63,7 @@ Run `docker compose up -d`, then open `http://YOUR-DOCKER-COMPUTER:8095` from yo
 
 To build it yourself instead, clone this repository and run `docker compose up -d --build`.
 
-![Setup asks where your movies are](docs/setup.png)
+![Setup, from your library to streaming services and Seerr](docs/setup.png)
 
 ## Who can use it
 
