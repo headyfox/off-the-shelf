@@ -114,7 +114,7 @@ With three or more people who pick together, **Send to…** lets you tick who's 
 Two people still vote the usual way. Polls are only in the beta, which you can try with:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/headyfox/off-the-shelf/main/install.sh | sh -s -- --beta
+curl -fsSL https://raw.githubusercontent.com/headyfox/off-the-shelf/beta/install.sh | sh -s -- --beta
 ```
 
 Run the usual command, without `--beta`, to go back. Your settings and sign-ins stay either way.
