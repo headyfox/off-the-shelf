@@ -1,10 +1,11 @@
 // First setup. Settings also sends admins here for the two streaming steps (setup#tmdb and setup#services).
-const STEPS = {server: 'server', account: 'account', plex: 'plex', tmdb: 'tmdb', services: 'services-step'};
+const STEPS = {server: 'server', account: 'account', plex: 'plex', tmdb: 'tmdb', services: 'services-step', seerr: 'seerr'};
 const LABEL = {jellyfin: 'Jellyfin', emby: 'Emby', plex: 'Plex'};
 let app = {ready: false, hasTmdbKey: false, services: []}, address = null, chosen = new Map();     // address: {type, server, name} once checked
 let fromSettings = false, plexRun = 0, plexFlow = null;
 const type = () => $('server').elements.type.value;
 const finish = () => location.replace(fromSettings ? 'settings' : './');
+const afterStreaming = () => fromSettings ? finish() : go('seerr');          // Seerr comes next only the first time
 
 function showType(){
   const t = type() || app.type;
@@ -18,8 +19,8 @@ document.querySelectorAll('[name=type]').forEach(x => x.onchange = () => { addre
 function go(step){
   plexRun++;                                       // stop waiting on Plex if the person moved elsewhere
   if (step === 'account' && address.type === 'plex') step = 'plex';
-  const done = {server: !!address || app.ready, account: app.ready, tmdb: app.hasTmdbKey, services: app.hasTmdbKey && app.services.length > 0};
-  const open = {server: !app.ready, account: !app.ready && !!address, tmdb: app.ready, services: app.hasTmdbKey};
+  const done = {server: !!address || app.ready, account: app.ready, tmdb: app.hasTmdbKey, services: app.hasTmdbKey && app.services.length > 0, seerr: !!app.hasSeerr};
+  const open = {server: !app.ready, account: !app.ready && !!address, tmdb: app.ready, services: app.hasTmdbKey, seerr: app.ready};
   document.querySelector('.steps').hidden = fromSettings;
   for (const b of document.querySelectorAll('.steps button')) {
     const s = b.dataset.go, li = b.parentElement;
@@ -95,14 +96,22 @@ onSubmit($('tmdb'), async f => {
   go('services');
 });
 $('skip').onclick = async () => {
-  try { await api('/settings/no-streaming', {}); finish(); }
+  try { Object.assign(app, await api('/settings/no-streaming', {})); afterStreaming(); }
   catch (e) { $('tmdb').querySelector('.error').textContent = e.message; }
 };
 onSubmit($('services-step'), async () => {
   if (!chosen.size) throw new Error(`Tick at least one service, or go back to Streaming and choose “Use ${app.label} only”.`);
-  await api('/settings/services', {region: $('region').value, services: [...chosen].map(([id, name]) => ({id, name}))});
+  Object.assign(app, await api('/settings/services', {region: $('region').value, services: [...chosen].map(([id, name]) => ({id, name}))}));
+  afterStreaming();
+});
+
+/* ---------- Seerr ---------- */
+onSubmit($('seerr'), async f => {
+  await api('/settings/seerr', {url: f.url.value, key: f.key.value});
+  f.key.value = '';
   finish();
 });
+$('skipSeerr').onclick = finish;
 
 async function loadRegions(){
   if ($('region').options.length) return;
