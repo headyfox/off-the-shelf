@@ -101,6 +101,24 @@ After either command, run `docker restart off-the-shelf`.
 
 Environment variables: `ALLOW_HTTP` (lets people sign in from outside without https, which exposes their passwords) and `PORT` (default `8095`, inside the container).
 
+## Group polls (beta)
+
+With three or more people who pick together, **Send to…** lets you tick who's watching tonight and how long to wait. Everyone answers **I'm in**, **Not this one** or **I'm out tonight**:
+
+- **Most say they're in:** it's tonight's movie, straight away.
+- **Most say not this one:** a random movie goes out instead. One you searched for ends the poll.
+- **Options:** everyone ticks the ones they'd watch, and the most ticks wins.
+- **An even split:** someone else in the poll picks what's next, in a random order, and nobody goes twice until everyone has had a turn.
+- **Time's up:** anyone who hasn't answered counts as in.
+
+Two people still vote the usual way. Polls are only in the beta, which you can try with:
+
+```
+curl -fsSL https://raw.githubusercontent.com/headyfox/off-the-shelf/main/install.sh | sh -s -- --beta
+```
+
+Run the usual command, without `--beta`, to go back. Your settings and sign-ins stay either way.
+
 ## Seerr
 
 If you run [Seerr](https://github.com/seerr-team/seerr), an administrator can connect it under Settings > Seerr, with its address and the API key from Seerr's Settings > General. Search then finds movies you don't have yet, and they get a **Request** button:

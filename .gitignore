@@ -4,6 +4,7 @@ settings.json
 shown.json
 votes.json
 options.json
+polls.json
 keys.json
 tests/proxies/certs/
 movie-picker-config.js

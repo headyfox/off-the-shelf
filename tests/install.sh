@@ -33,7 +33,7 @@ says "Your settings and sign-ins are as you left them"; answers 8095; [ "$(docke
 [ "$(setting '{{.Config.Labels.version}}')" = two ] || fail "should be the new one"; docker container inspect off-the-shelf-old >/dev/null 2>&1 && fail "should tidy up"
 ok "an update keeps the data"
 
-install ots:two --port 8100 --dns 1.1.1.1 || fail "options"; answers 8100
+install ots:two --port 8100 --beta --dns 1.1.1.1 || fail "options"; answers 8100
 install ots:one || fail "update after options"; answers 8100; [ "$(setting '{{.HostConfig.Dns}}')" = "[1.1.1.1]" ] || fail "should keep the DNS server"
 ok "a port and DNS server can be chosen, and are kept"
 

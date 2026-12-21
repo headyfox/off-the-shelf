@@ -149,3 +149,24 @@ header{padding:26px clamp(16px,3vw,40px)}
 .vote button.chip{padding:0 10px;text-decoration:none;background:#2a2e36;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .voting .aside,.voting #add{display:none}
 #votes:not(:empty){margin-bottom:24px}
+
+/* group polls (beta) */
+#pollStatus{list-style:none;margin:18px 0 0;padding:12px 16px;border-radius:8px;background:rgb(0 0 0 / .65);max-width:420px}
+#pollStatus li{display:flex;justify-content:space-between;gap:16px;padding:3px 0}
+#pollStatus .waiting{color:#b0b6c0}
+#pollStatus .note{display:block;color:#b0b6c0;font-size:15px}
+#pollForm fieldset{border:0;margin:0 0 18px;padding:0;display:flex;flex-direction:column;gap:6px}
+#pollForm legend{font-weight:700;margin-bottom:8px;color:#b0b6c0;font-size:16px}
+#pollForm .person{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 14px;border-radius:8px;background:#2a2e36}
+#pollForm .person input{width:22px;height:22px;margin:0;accent-color:#fff}
+#pollForm .minutes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#pollForm .minutes legend,#pollForm .minutes .hint{grid-column:1/-1}
+#pollForm .minutes .hint{margin:0;color:#b0b6c0;font-size:15px}
+#pollForm .minutes label{position:relative}
+#pollForm .minutes input{position:absolute;opacity:0;inset:0;margin:0}
+#pollForm .minutes span{display:flex;align-items:center;justify-content:center;height:48px;border:2px solid #7d8490;border-radius:8px;font-weight:600}
+#pollForm .minutes input:checked+span{background:#fff;color:#111;border-color:#fff;font-weight:800}
+#pollForm .minutes input:focus-visible+span{outline:3px solid #fff;outline-offset:3px}
+#pollForm .big{width:100%;justify-content:center}
+#optionsList .result.tick{border:2px solid #fff}
+#optionsList .result input{width:26px;height:26px;margin:0 0 0 auto;flex:none;accent-color:#fff;pointer-events:none}

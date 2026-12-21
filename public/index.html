@@ -33,12 +33,14 @@
         <button class="big line" id="add" hidden></button>
         <button class="big line" id="request" hidden>Request</button>
         <button class="big line" id="later" hidden></button>
+        <button class="big line" id="out" hidden>I’m out tonight</button>
       </div>
+      <ul id="pollStatus" aria-label="Answers so far" hidden></ul>
     </section>
     <section id="options" hidden>
       <h1 id="optionsTitle" tabindex="-1"></h1>
       <ul id="optionsList"></ul>
-      <div class="actions"><button class="big thumb down" id="none"></button><button class="big line" id="optionsLater">Later</button></div>
+      <div class="actions"><button class="big thumb down" id="none"></button><button class="big" id="picksSend" hidden></button><button class="big line" id="optionsLater">Later</button><button class="big line" id="optionsOut" hidden>I’m out tonight</button></div>
     </section>
     <p id="count" role="status">Loading your movies…</p>
     <button class="big line" id="retry" hidden>Try again</button>
@@ -73,6 +75,13 @@
 <dialog id="sendTo" aria-labelledby="sendTitle">
   <h2 id="sendTitle">Who should vote on it?</h2>
   <div class="share-buttons" id="sendNames"></div>
+  <form id="pollForm" method="dialog" hidden>
+    <fieldset id="pollPeople"><legend>Who’s watching tonight?</legend></fieldset>
+    <fieldset class="minutes"><legend>How long to wait for answers?</legend>
+      <label><input type="radio" name="minutes" value="15"><span>15 min</span></label><label><input type="radio" name="minutes" value="30" checked><span>30 min</span></label><label><input type="radio" name="minutes" value="60"><span>1 hour</span></label>
+      <p class="hint">Anyone who hasn’t answered by then counts as in.</p></fieldset>
+    <button class="big" id="pollSend">Send</button>
+  </form>
   <button class="quiet" id="sendCancel">Cancel</button>
 </dialog>
 
@@ -92,5 +101,6 @@
 <script src="index.js"></script>
 <script src="search.js"></script>
 <script src="votes.js"></script>
+<script src="polls.js"></script>
 </body>
 </html>

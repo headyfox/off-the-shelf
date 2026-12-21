@@ -57,7 +57,7 @@ function mediaServer(type, count){
     if (p === '/Users/AuthenticateByName') {
       state.logins++;
       const name = String(body.Username).toLowerCase();
-      if (body.Pw !== 'correct' || !['sam', 'alex', 'kim'].includes(name) || state.disabled.has(name)) return send({}, 401);
+      if (body.Pw !== 'correct' || !['sam', 'alex', 'kim', 'lee'].includes(name) || state.disabled.has(name)) return send({}, 401);
       for (const [t, x] of tokens) if (x.device === device) tokens.delete(t);          // one sign-in per device, as Jellyfin does
       const t = `${type}-token-${Math.random().toString(36).slice(2)}`;
       tokens.set(t, {user: name, device});

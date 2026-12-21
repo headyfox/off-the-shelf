@@ -414,3 +414,47 @@ check('requesting with Seerr', {}, async w => {
   await alex.locator('#request', {hasText: /^Request$/}).click(); await alex.locator('#request', {hasText: /^Requested$/}).waitFor();
   assert.deepEqual(w.seerr.requests.at(-1), {by: 9, tmdb: 5012, type: 'movie'});
 });
+
+check('group polls: three people, a yes, and a tie', {env: {POLL_MINUTE_MS: '60000'}}, async w => {
+  await w.setUp(); const alexApi = await w.as('alex'), kimApi = await w.as('kim');
+  for (const call of [w.call, alexApi, kimApi]) await call('/me', {share: true});
+  const pages = {sam: await device(w), alex: await device(w, {viewport: {width: 390, height: 844}, hasTouch: true}), kim: await device(w, {viewport: {width: 390, height: 844}, hasTouch: true})};
+  for (const [who, page] of Object.entries(pages)) { await page.waitForURL('**/signin'); await page.evaluate(() => store.set('noNotify', true)); await signIn(page, who); }
+  const {sam, alex, kim} = pages, now = page => page.evaluate(() => check());
+  await ready(sam);
+  const first = await text(sam, '#title');
+  await sam.locator('#send').click();
+  await sam.locator('#sendTo[open]').waitFor();
+  assert.equal(await text(sam, '#pollSend'), 'Send to 2 people');
+  await sam.locator('#pollPeople label', {hasText: 'kim'}).click(); assert.equal(await text(sam, '#pollSend'), 'Send to alex');
+  await sam.locator('#pollPeople label', {hasText: 'kim'}).click();
+  await sam.locator('#pollForm .minutes label', {hasText: '15 min'}).click(); await sam.locator('#pollSend').click();
+  await sam.locator('#votes .vote', {hasText: `Your poll: ${first}`}).waitFor();
+  assert.match(await text(sam, '#votes'), /alex waiting, kim waiting\. 15 min left/);
+
+  await alex.reload(); await alex.locator('body.voting #yes:enabled').waitFor();
+  assert.deepEqual([await text(alex, '#title'), await text(alex, '#yes'), await text(alex, '#no')], [first, 'I’m in', 'Not this one']);
+  assert.match(await text(alex, '#ask'), /^Poll from sam · 1[45] min left$/);
+  assert.match(await text(alex, '#pollStatus'), /sam\s*In[\s\S]*alex \(you\)\s*Waiting[\s\S]*One more “in” makes it tonight’s movie/);
+  await alex.screenshot({path: '/tmp/poll-vote.png'});
+  await alex.locator('#yes').click(); await alex.locator('#ask', {hasText: 'Tonight’s movie. Most of you said yes'}).waitFor();
+  assert.equal(await alex.locator('#pollStatus').isVisible(), false);
+  await alex.locator('#later').click(); await ready(alex);
+  await alex.locator('#votes .vote', {hasText: `Tonight: ${first}. Most of you said yes`}).waitFor();
+  await now(kim); await kim.locator('#votes .vote', {hasText: `Tonight: ${first}`}).waitFor();
+
+  // a tie: kim's out, alex says no, so it's 1 to 1 and alex picks next
+  await sam.locator('#pick').click(); await ready(sam); const second = await text(sam, '#title');
+  await sam.locator('#send').click(); await sam.locator('#pollSend').click();
+  await sam.locator('#votes .vote', {hasText: `Your poll: ${second}`}).waitFor();
+  await now(kim); await kim.locator('#votes .vote button', {hasText: 'Vote'}).click(); await kim.locator('#out:enabled').click(); await ready(kim);
+  await now(alex); await alex.locator('#votes .vote button', {hasText: 'Vote'}).click(); await alex.locator('#no:enabled').click(); await ready(alex);
+  await alex.locator('#votes .vote', {hasText: 'It’s a tie. You pick what’s next'}).waitFor();
+  assert.equal(await text(alex, '#send'), 'Send to the group');
+  await alex.screenshot({path: '/tmp/poll-tie.png'});
+  await alex.locator('#votes .vote button', {hasText: 'Pick one for me'}).click();
+  await alex.locator('#votes .vote', {hasText: /Your poll|sam’s poll/}).waitFor();
+  await now(sam); await sam.locator('#votes .vote button', {hasText: 'Vote'}).click(); await sam.locator('body.voting #yes:enabled').waitFor();
+  assert.match(await text(sam, '#ask'), /^Poll from alex/);
+  await sam.locator('#yes').click(); await sam.locator('#ask', {hasText: 'Tonight’s movie. Most of you said yes'}).waitFor();
+});

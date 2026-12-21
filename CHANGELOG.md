@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0-beta.1
+
+A test version. Install it with `--beta`, as the README says.
+
+- Group polls: send a movie, or two or three options, to three or more people. Most saying yes settles it, an even split hands the next pick to someone else, and anyone can be out tonight
+
 ## 0.5.2
 
 - Seerr is now an optional step in first-time setup, after streaming. It's still in Settings too

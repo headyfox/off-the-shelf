@@ -9,6 +9,7 @@ const {Readable} = require('node:stream');
 const {pipeline} = require('node:stream/promises');
 const picker = require('./picker.js');
 const voting = require('./votes.js');
+const polling = require('./polls.js');
 const push = require('./push.js');
 const connectSeerr = require('./seerr.js');
 
@@ -688,6 +689,24 @@ const votes = voting({
     return {movie, problem: problem || trouble};
   },
 });
+// Group polls (beta)
+const polls = polling({
+  saved: readFile('polls.json', []), save: list => { try { writeFile('polls.json', list); } catch {} }, visible, person, notify, Fail,
+  minute: +process.env.POLL_MINUTE_MS || 60e3,
+  async lookUp(me, people, id){
+    const m = await oneMovie(me, people, id);
+    if (m) { shownTo('together').add(m.id); saveShown(); }
+    return m;
+  },
+  async another(me, people, filters, rejected){
+    const {movie, problem, trouble} = await search({me, people, filters: picker.cleanFilters(filters), rejected, seen: shownTo('together')});
+    return {movie, problem: problem || trouble};
+  },
+});
+const startPoll = (b, req, me) => polls.start({...b, filters: picker.cleanFilters(b.filters)}, req, me);
+// Keys only see polls when they ask, so older Home Assistant integrations aren't surprised by them
+const withPolls = (d, me, req, url) => req.keyName && !url.searchParams.has('polls') ? d : {...d, polls: req.household && !req.as ? polls.everyone() : polls.list(me)};
+const pollRoute = run => named(async (b, req, me) => ({...votes.list(me), polls: await run(b, req, me)}));
 const withoutNotes = d => ({...d, votes: d.votes.filter(v => !['cleared', 'passed'].includes(v.state))});      // those are for the person, in the app
 const sendMovie = (b, req, me) => votes.send({...b, filters: picker.cleanFilters(b.filters)}, req, me);
 
@@ -847,6 +866,14 @@ const POST = {
   '/api/votes/send': ['person', named(sendMovie), 'key'],
   '/api/votes/answer': ['person', named(votes.answer), 'key'],
   '/api/votes/end': ['person', votes.end, 'key'],
+  '/api/polls/start': ['person', pollRoute(startPoll), 'key'],
+  '/api/polls/answer': ['person', pollRoute(polls.answer), 'key'],
+  '/api/polls/next': ['person', pollRoute(polls.next), 'key'],
+  '/api/polls/surprise': ['person', pollRoute(polls.surprise), 'key'],
+  '/api/polls/decide': ['person', pollRoute(polls.decide), 'key'],
+  '/api/polls/now': ['person', pollRoute(polls.now), 'key'],
+  '/api/polls/cancel': ['person', pollRoute(polls.cancel), 'key'],
+  '/api/polls/end': ['person', pollRoute(polls.end), 'key'],
   '/api/keys/new': ['person', newKey],
   '/api/keys/cancel': ['person', cancelKey],
   '/api/notify/on': ['person', notifyOn],
@@ -865,7 +892,7 @@ const POST = {
 };
 
 const PAGES = {'/': 'index.html', '/signin': 'signin.html', '/setup': 'setup.html', '/settings': 'settings.html'};
-for (const f of ['style.css', 'picker.css', 'forms.css', 'common.js', 'index.js', 'votes.js', 'search.js', 'device.js', 'sw.js', 'app.webmanifest', 'signin.js', 'setup.js', 'settings.js', 'tmdb.svg', 'logo.svg', 'icon.svg', 'touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-mask.png', 'badge.png']) PAGES['/' + f] = f;
+for (const f of ['style.css', 'picker.css', 'forms.css', 'common.js', 'index.js', 'votes.js', 'polls.js', 'search.js', 'device.js', 'sw.js', 'app.webmanifest', 'signin.js', 'setup.js', 'settings.js', 'tmdb.svg', 'logo.svg', 'icon.svg', 'touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-mask.png', 'badge.png']) PAGES['/' + f] = f;
 const TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json'};
 const PAGE_HEADERS = {
   'Cache-Control': 'no-cache', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
@@ -916,7 +943,7 @@ async function handle(req, res){
   if (p === '/api/status') return json(await status(req));
   if (!p.startsWith('/api/')) throw new Fail(404, 'Not found');
   const me = await need(req, false, !p.startsWith('/api/tmdb/'));      // everything below needs a signed-in person
-  if (p === '/api/votes') return json(req.household && !req.as ? votes.everyone() : req.keyName ? withoutNotes(votes.list(me)) : votes.list(me));
+  if (p === '/api/votes') return json(withPolls(req.household && !req.as ? votes.everyone() : req.keyName ? withoutNotes(votes.list(me)) : votes.list(me), me, req, url));
   if (p === '/api/search') return json(await findMovies(url, me));
   if (p === '/api/options') return json(await filterOptions(url, me));
   const image = p.match(/^\/api\/(poster|backdrop)\/([0-9a-f-]{36})\/([0-9a-z-]{1,36})$/i);

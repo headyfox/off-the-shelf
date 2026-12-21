@@ -11,27 +11,51 @@ function offerToSend(){
   const list = others(), sent = votes.some(v => v.state === 'theirs' && v.movie?.id === current?.id);
   $('send').hidden = !list.length || !current || (current.services?.length === 0 && !app.hasSeerr);      // nowhere to watch it, and no way to ask for it
   $('send').disabled = sent;
-  $('send').textContent = sent ? 'Sent' : list.length === 1 ? `Send to ${list[0].name}` : 'Send to…';
+  $('send').textContent = sent ? 'Sent' : myTurn() ? 'Send to the group' : list.length === 1 ? `Send to ${list[0].name}` : 'Send to…';
   const added = aside.some(m => m.id === current?.id);
   $('add').hidden = $('send').hidden || sent || (!added && aside.length >= 3);
   $('add').disabled = added;
   $('add').textContent = added ? 'Added as an option' : 'Add as an option';
 }
-function chooseWho(then, text = 'Who should vote on it?'){
-  const list = others();
-  if (list.length === 1) return then(list[0]);
-  $('sendTitle').textContent = text;
-  $('sendNames').replaceChildren(...list.map(p => button(p.name, () => { $('sendTo').close(); then(p); }, 'big')));
+// what: {movie} or {movies}, and specific. With two or more others, ticking several makes it a group poll.
+function chooseWho(what, text = 'Who should vote on it?'){
+  const list = others(), turn = myTurn(), one = p => change('/votes/send', {to: p.id, ...what, filters: chosen()});
+  if (turn) return change('/polls/next', {id: turn.id, ...what});
+  if (list.length === 1) return one(list[0]);
+  $('sendTitle').textContent = list.length > 1 ? 'Who’s watching tonight?' : text;
+  $('sendNames').hidden = true; $('pollForm').hidden = false;
+  const legend = $('pollPeople').querySelector('legend');
+  $('pollPeople').replaceChildren(legend, ...list.map(p => {
+    const label = document.createElement('label'), box = document.createElement('input');
+    label.className = 'person'; box.type = 'checkbox'; box.value = p.id; box.checked = true; box.onchange = countPoll;
+    label.append(box, ' ' + p.name);
+    return label;
+  }));
+  legend.hidden = true;
+  const ticked = () => [...$('pollPeople').querySelectorAll('input:checked')].map(x => list.find(p => p.id === x.value));
+  function countPoll(){
+    const t = ticked();
+    $('pollSend').disabled = !t.length;
+    $('pollSend').textContent = !t.length ? 'Choose someone' : t.length === 1 ? `Send to ${t[0].name}` : `Send to ${t.length} people`;
+    $('pollForm').querySelector('.minutes').hidden = t.length < 2;
+  }
+  countPoll();
+  $('pollForm').onsubmit = e => {
+    e.preventDefault();
+    const t = ticked(); $('sendTo').close();
+    if (t.length === 1) return one(t[0]);
+    change('/polls/start', {to: t.map(p => p.id), ...what, minutes: +$('pollForm').elements.minutes.value, filters: chosen()});
+  };
   $('sendTo').showModal();
 }
 $('sendCancel').onclick = () => $('sendTo').close();
-$('send').onclick = () => chooseWho(async p => {
+$('send').onclick = async () => {
   $('send').disabled = true;
-  await change('/votes/send', {to: p.id, movie: current.id, specific: !!current.searched, filters: chosen()});      // a no to a movie you looked for doesn't bring up another one
+  await chooseWho({movie: current.id, specific: !!current.searched});      // a no to a movie you looked for doesn't bring up another one
   offerToSend();
-});
+};
 $('add').onclick = async () => { $('add').disabled = true; await change('/votes/add', {movie: current.id}); offerToSend(); };
-const sendOptions = () => chooseWho(p => change('/votes/send', {to: p.id, movies: aside.map(m => m.id), specific: true, filters: chosen()}), 'Who should choose?');
+const sendOptions = () => chooseWho({movies: aside.map(m => m.id), specific: true}, 'Who should choose?');
 
 /* ---------- keeping up to date ---------- */
 // Any change answers with the latest votes. Answers to older questions are ignored.
@@ -62,12 +86,14 @@ async function startVotes(){
   await check();
   const next = votes.find(v => ['yours', 'agreed'].includes(v.state) && store.get('later') !== voteKey(v));
   if (next) openVote(next);
+  else if (openWaitingPoll()) return true;
   return !!next;
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && app?.signedIn && others().length) check(); });
 
 function take(d){
   votes = d.votes; aside = d.aside || [];
+  if ('polls' in d) takePolls(d.polls);
   if (vote) {
     const now = votes.find(v => v.id === vote.id);
     if (!now) { notice = passing ? `You passed on ${titles(vote.options)}. ${vote.with.name} will be told.` : `The vote with ${vote.with.name} has ended.`; closeVote(); }
@@ -113,16 +139,17 @@ function drawVotes(){
   if (aside.length && others().length) {
     const r = row('Your options for tonight'), chips = aside.map(m => { const b = button(`${m.title} ✕`, () => change('/votes/remove', {movie: m.id}), 'chip'); b.setAttribute('aria-label', `Remove ${m.title}`); return b; });
     r.classList.add('aside');
-    r.append(...chips, button(others().length === 1 ? `Send ${aside.length === 1 ? 'it' : aside.length === 2 ? 'both' : 'all three'} to ${others()[0].name}` : 'Send to…', sendOptions, 'act'));
+    r.append(...chips, button(myTurn() ? 'Send to the group' : others().length === 1 ? `Send ${aside.length === 1 ? 'it' : aside.length === 2 ? 'both' : 'all three'} to ${others()[0].name}` : 'Send to…', sendOptions, 'act'));
     rows.push(r);
   }
   // asked once on each device
   const state = others().length && !store.get('noNotify') && device.state(), no = button('No thanks', () => { store.set('noNotify', true); drawVotes(); });
   if (state === 'off') rows.push(row('Get a notification when it’s your turn to vote?', button('Turn on', turnOnHere, 'act'), no));
   if (state === 'install') rows.push(row('Want notifications on this device? Add Off the Shelf to your Home Screen first', button('Show me how', () => { location.href = 'settings#device'; }, 'act'), no));
+  rows.unshift(...pollRows(row));
   if (notice) rows.unshift(row(notice, button('OK', () => { notice = ''; drawVotes(); })));
   $('votes').replaceChildren(...rows);
-  const todo = votes.filter(v => v.state === 'yours' || v.state === 'agreed').length;
+  const todo = votes.filter(v => v.state === 'yours' || v.state === 'agreed').length + pollsToDo();
   if (todo) navigator.setAppBadge?.(todo).catch(() => {}); else navigator.clearAppBadge?.().catch(() => {});
   document.title = (todo ? `(${todo}) ` : '') + 'Off the Shelf';
 }
@@ -135,8 +162,8 @@ async function turnOnHere(){
 device.start(async message => {
   if (!app?.signedIn) return;
   await check();
-  const next = message === 'open' && !vote && votes.find(v => v.state === 'yours' || v.state === 'agreed');
-  if (next) openVote(next);
+  const next = message === 'open' && !vote && !poll && votes.find(v => v.state === 'yours' || v.state === 'agreed');
+  if (next) openVote(next); else if (message === 'open' && !vote && !poll) openWaitingPoll(true);
 });
 
 /* ---------- voting, full screen ---------- */
@@ -189,6 +216,7 @@ async function openOption(m){
 
 async function closeVote(){
   vote = looking = null;
+  leavePoll();
   document.body.classList.remove('voting');
   showOptions(null);
   for (const id of ['ask', 'yes', 'no', 'later']) $(id).hidden = true;
