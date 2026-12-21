@@ -18,6 +18,7 @@
     <li><button data-go="account">Account</button></li>
     <li><button data-go="tmdb">Streaming</button></li>
     <li><button data-go="services">Services</button></li>
+    <li><button data-go="seerr">Requests</button></li>
   </ol>
 
   <form class="step" id="server" hidden>
@@ -80,6 +81,16 @@
     <div id="services"></div>
     <p class="error" role="alert"></p>
     <div class="row"><button class="main-btn">Save services</button><button class="quiet" type="button" id="changeKey">TMDB key</button></div>
+  </form>
+
+  <form class="step" id="seerr" hidden>
+    <h1 tabindex="-1">Request movies with Seerr?</h1>
+    <p>If you run Seerr, connect it to request movies you don’t have yet, right from the picker. Each request goes in under the person’s own Seerr account, so Seerr’s approval and limits still apply.</p>
+    <label>Seerr address <input name="url" placeholder="192.168.1.50:5055" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+    <label>API key <input name="key" type="password" autocomplete="off" spellcheck="false"></label>
+    <p class="hint">In Seerr, it’s under Settings > General. It stays on this server. You can also do this later in Settings.</p>
+    <p class="error" role="alert"></p>
+    <div class="row"><button class="main-btn">Connect Seerr</button><button class="quiet" type="button" id="skipSeerr">Skip</button></div>
   </form>
 
 </main>

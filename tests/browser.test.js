@@ -56,7 +56,12 @@ check('set up, two people sign in, and they pick together', {}, async w => {
   assert.match(await text(sam, '#library'), /connected, with 620 movies/);
   await sam.locator('#tmdb [name=key]').fill('tmdb-key'); await sam.locator('#tmdb .main-btn').click();
   await sam.locator('#services label', {hasText: 'Netflix'}).locator('input').check(); await sam.locator('#services-step .main-btn').click();
+  await sam.locator('#seerr').waitFor();
+  await sam.locator('#seerr [name=url]').fill(w.at.seerr); await sam.locator('#seerr [name=key]').fill('wrong-key'); await sam.locator('#seerr .main-btn').click();
+  await sam.locator('#seerr .error', {hasText: 'didn’t accept that API key'}).waitFor();
+  await sam.locator('#seerr [name=key]').fill('seerr-key'); await sam.locator('#seerr .main-btn').click();
   await ready(sam);
+  assert.equal((await w.call('/status', null, {'X-Session': await sam.evaluate(() => store.get('session'))})).hasSeerr, true);
   assert.equal(await text(sam, '#pick'), 'Pick something else');
   assert.ok(await sam.locator('#credit img').evaluate(i => i.decode().then(() => i.naturalWidth > 0)), 'TMDB requires its logo');
   assert.match(await text(sam, '#credit'), /not endorsed or certified by TMDB/);
@@ -127,7 +132,7 @@ check('settings: admins see everything, others only their own', {}, async w => {
 check('Plex: set up, then someone else signs in', {}, async w => {
   const a = await device(w); await a.waitForURL('**/setup');
   await a.locator('[value=plex]').check({force: true}); await a.locator('#server .main-btn').click(); await a.locator('#plexGo').click();
-  await a.locator('#skip').click(); await ready(a);
+  await a.locator('#skip').click(); await a.locator('#skipSeerr').click(); await ready(a);
   Object.assign(w.plex.state, {user: {uuid: 'px-kim', title: 'Kim'}, owned: false});
   const b = await device(w); await b.waitForURL('**/signin'); await b.locator('#plex .main-btn').click();
   await share(b, false); await ready(b);

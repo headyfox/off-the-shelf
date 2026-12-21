@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.2
+
+- Seerr is now an optional step in first-time setup, after streaming. It's still in Settings too
+
 ## 0.5.1
 
 - Request movies you don't have through Seerr, under your own Seerr account. Picking together, once you've both said yes
