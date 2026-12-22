@@ -21,6 +21,7 @@ async function start(){
     app = await api('/status');
     if (!app.ready) return location.replace('setup');
     if (!app.signedIn) return toSignIn();
+    $('nowLink').hidden = !app.nowPlaying;
   } catch (err) { return loadFailed(err); }
   const choices = app.profiles.map(p => [p.id, p.name]);
   if (choices.length > 1) choices.push(['together', 'Together']);

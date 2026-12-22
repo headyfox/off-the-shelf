@@ -1,6 +1,6 @@
 {
   "name": "off-the-shelf",
-  "version": "0.6.0-beta.2",
+  "version": "0.7.0-alpha.1",
   "description": "Picks a random movie from your Jellyfin, Emby or Plex library and your streaming services",
   "license": "MIT",
   "private": true,
@@ -8,7 +8,7 @@
   "scripts": {
     "start": "node server.js",
     "demo": "node tests/demo.js",
-    "test": "node --test tests/picker.test.js tests/server.test.js tests/polls.test.js",
+    "test": "node --test tests/picker.test.js tests/server.test.js tests/polls.test.js tests/nowplaying.test.js",
     "test:browser": "node --test tests/browser.test.js"
   },
   "devDependencies": { "playwright": "^1.63.0" }

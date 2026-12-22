@@ -12,6 +12,7 @@ const voting = require('./votes.js');
 const polling = require('./polls.js');
 const push = require('./push.js');
 const connectSeerr = require('./seerr.js');
+const nowPlaying = require('./nowplaying.js');
 
 const PORT = +(process.env.PORT || 8095);
 const DATA = process.env.DATA_DIR || '/data';
@@ -261,6 +262,7 @@ function details(me){
     keys: keysOf(me), askShare: me.share === null && settings.people.length > 1,
     hasTmdbKey: !!settings.tmdbKey, region: settings.region, services: settings.services, hasSeerr: !!settings.seerr,
   };
+  if (seesPlaying(me)) d.nowPlaying = true;
   if (isAdmin(me)) Object.assign(d, {failures, allowNew: settings.allowNew, server: s.server, link: s.link, seerr: settings.seerr?.url || '',
     people: settings.people.map(p => ({id: p.id, name: p.name, user: p.user, owner: p.owner, admin: p.admin, stale: p.stale, devices: Object.values(sessions).filter(x => x.person === p.id && x.expires > Date.now()).length}))});
   return d;
@@ -630,6 +632,14 @@ async function picture(kind, who, id, me, res, small){
   await pipeline(Readable.fromWeb(r.body), res);
 }
 
+/* ---------- what people are watching (Jellyfin only, for its administrators) ---------- */
+const seesPlaying = p => settings.server?.type === 'jellyfin' && p.admin;      // whoever did the setup may not be an administrator there
+const now = nowPlaying({isPrivate, Fail, jellyfin: (me, route, options) => media('jellyfin', settings.server.server, route, {...library(me), ...options})});
+const forAdmins = run => (b, req, me) => {
+  if (!seesPlaying(me)) throw new Fail(403, 'Only a Jellyfin administrator can see what people are watching.');
+  return run(b, req, me);
+};
+
 /* ---------- notifications ---------- */
 // A device is kept with its session, so signing out, or being removed, ends its notifications too.
 function notifyKeys(){ if (!settings.notifyKeys) save({notifyKeys: push.newKeys()}); return settings.notifyKeys; }
@@ -879,6 +889,8 @@ const POST = {
   '/api/notify/on': ['person', notifyOn],
   '/api/notify/off': ['person', notifyOff],
   '/api/notify/test': ['person', notifyTest],
+  '/api/now/stop': ['admin', forAdmins(now.stop)],
+  '/api/now/message': ['admin', forAdmins(now.message)],
   '/api/settings/tmdb': ['admin', setTmdbKey],
   '/api/settings/seerr': ['admin', setSeerr],
   '/api/settings/no-seerr': ['admin', (b, req, me) => { save({seerr: null}); return details(me); }],
@@ -891,8 +903,8 @@ const POST = {
   '/api/settings/sign-out-all': ['admin', () => { endSessions(); saveKeys([]); return {}; }],
 };
 
-const PAGES = {'/': 'index.html', '/signin': 'signin.html', '/setup': 'setup.html', '/settings': 'settings.html'};
-for (const f of ['style.css', 'picker.css', 'forms.css', 'common.js', 'index.js', 'votes.js', 'polls.js', 'search.js', 'device.js', 'sw.js', 'app.webmanifest', 'signin.js', 'setup.js', 'settings.js', 'tmdb.svg', 'logo.svg', 'icon.svg', 'touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-mask.png', 'badge.png']) PAGES['/' + f] = f;
+const PAGES = {'/': 'index.html', '/signin': 'signin.html', '/setup': 'setup.html', '/settings': 'settings.html', '/now': 'now.html'};
+for (const f of ['style.css', 'picker.css', 'forms.css', 'common.js', 'index.js', 'votes.js', 'polls.js', 'search.js', 'device.js', 'sw.js', 'app.webmanifest', 'signin.js', 'setup.js', 'settings.js', 'now.css', 'now.js', 'tmdb.svg', 'logo.svg', 'icon.svg', 'touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-mask.png', 'badge.png']) PAGES['/' + f] = f;
 const TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json'};
 const PAGE_HEADERS = {
   'Cache-Control': 'no-cache', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
@@ -942,6 +954,7 @@ async function handle(req, res){
   if (p === '/api/health') return json({ok: true});
   if (p === '/api/status') return json(await status(req));
   if (!p.startsWith('/api/')) throw new Fail(404, 'Not found');
+  if (p === '/api/now') { const admin = await need(req, true); return json(await forAdmins((b, r, a) => now.list(a))(null, req, admin)); }
   const me = await need(req, false, !p.startsWith('/api/tmdb/'));      // everything below needs a signed-in person
   if (p === '/api/votes') return json(withPolls(req.household && !req.as ? votes.everyone() : req.keyName ? withoutNotes(votes.list(me)) : votes.list(me), me, req, url));
   if (p === '/api/search') return json(await findMovies(url, me));

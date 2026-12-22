@@ -1,4 +1,4 @@
-const next = () => location.replace(location.search === '?settings' ? 'settings' : './');
+const next = () => location.replace({'?settings': 'settings', '?now': 'now'}[location.search] || './');
 function done(r){ store.set('session', r.session); store.set('who', null); next(); }
 
 onSubmit($('password'), async f => {

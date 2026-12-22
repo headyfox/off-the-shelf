@@ -7,6 +7,7 @@
 #   --port 8100      the port to open it on (8095 unless you say otherwise)
 #   --dns 1.1.1.1    a DNS server for the container, if an ad blocker stops its notifications
 #   --beta           the latest test version instead. Run it again without --beta to go back
+#   --alpha          an even earlier one, with half-finished ideas in it
 # An update keeps your settings, sign-ins, port, DNS server and Docker networks.
 set -eu
 
@@ -14,6 +15,7 @@ NAME=off-the-shelf
 OLD=off-the-shelf-old
 IMAGE=${OTS_IMAGE:-ghcr.io/headyfox/off-the-shelf:latest}      # OTS_IMAGE is for the tests: an image that's already on this computer
 BETA=ghcr.io/headyfox/off-the-shelf:beta
+ALPHA=ghcr.io/headyfox/off-the-shelf:alpha
 
 say() { printf '%s\n' "$*"; }
 stop() { printf '\n%s\n' "$*" >&2; exit 1; }
@@ -60,7 +62,8 @@ main() {
       --dns) dns=${2:-}; changed=yes
         case $dns in ''|*[!0-9a-fA-F.:]*) stop "--dns needs an address, such as --dns 1.1.1.1." ;; esac ;;
       --beta) [ -n "${OTS_IMAGE:-}" ] || IMAGE=$BETA; changed=yes; shift; continue ;;
-      *) stop "This script doesn't know the option $1. It has --port, --dns and --beta." ;;
+      --alpha) [ -n "${OTS_IMAGE:-}" ] || IMAGE=$ALPHA; changed=yes; shift; continue ;;
+      *) stop "This script doesn't know the option $1. It has --port, --dns, --beta and --alpha." ;;
     esac
     shift 2
   done

@@ -11,7 +11,7 @@ const sessionHeader = () => ({'X-Session': store.get('session') || ''});
 const forever = new Promise(() => {});
 function toSignIn(){
   store.set('session', '');
-  location.replace('signin' + (/settings$/.test(location.pathname) ? '?settings' : ''));
+  location.replace('signin' + (/\/(settings|now)$/.exec(location.pathname)?.[0].replace('/', '?') || ''));
   return forever;                             // the page is being replaced, so nothing waiting on this should carry on
 }
 

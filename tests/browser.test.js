@@ -3,7 +3,7 @@ const {test, before, after} = require('node:test');
 const assert = require('node:assert/strict');
 const {chromium} = require('playwright');
 const {world} = require('./app.js');
-const {title} = require('./mocks.js');
+const {title, viewers, finished} = require('./mocks.js');
 
 let browser;
 // the full browser, because the cut-down one Playwright normally uses can't show notifications
@@ -471,4 +471,24 @@ check('settings fits the screen it is on', {}, async w => {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, `${user} at ${width} fits`);
     }
   }
+});
+
+check('now playing: an administrator watches, messages and stops', {}, async w => {
+  await w.setUp(); await w.as('alex'); w.jellyfin.state.sessions = viewers(); w.jellyfin.state.activity = finished();
+  const page = await device(w); await page.waitForURL('**/signin'); await page.goto(w.url + '/now'); await page.waitForURL('**/signin?now');
+  await signIn(page, 'sam'); await page.waitForURL('**/now');
+  await page.getByRole('heading', {name: '3 people are watching'}).waitFor();
+  const lead = page.locator('.stream.lead');
+  assert.equal(await lead.locator('.how').innerText(), 'Converting the video, because this device can’t play HEVC video');
+  await lead.locator('.art img').waitFor(); assert.ok(await lead.locator('.art img').evaluate(i => i.decode().then(() => i.naturalWidth > 0)));
+  for (const width of [1920, 1280, 820, 390, 320]) { await page.setViewportSize({width, height: 800}); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, String(width)); }
+  await lead.getByRole('button', {name: 'Send a message'}).click(); await page.locator('#message [name=text]').fill('Dinner is ready'); await page.locator('#message .main-btn').click();
+  await page.locator('#message').waitFor({state: 'hidden'}); assert.equal(w.jellyfin.state.commands[0].body.Text, 'Dinner is ready');
+  await lead.getByRole('button', {name: 'Stop'}).click(); assert.equal(w.jellyfin.state.commands.length, 1, 'asks first');
+  await lead.getByRole('button', {name: 'Yes, stop it for sam'}).click(); await page.getByRole('heading', {name: '2 people are watching'}).waitFor();
+  w.jellyfin.state.sessions = []; await page.getByRole('heading', {name: 'Nobody is watching'}).waitFor();
+  await page.goto(w.url); assert.ok(await page.locator('#nowLink').waitFor().then(() => true));
+  const alex = await device(w); await signIn(alex, 'alex'); await alex.waitForURL(u => !u.pathname.endsWith('/signin')); await share(alex, false); await ready(alex);
+  assert.equal(await alex.locator('#nowLink').isVisible(), false);
+  await alex.goto(w.url + '/now'); await alex.getByText('Only a Jellyfin administrator').waitFor();
 });
