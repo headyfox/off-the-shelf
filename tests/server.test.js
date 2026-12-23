@@ -727,3 +727,15 @@ for (const type of ['emby', 'plex']) check(`credits: from ${type}`, {}, async w 
   const {movies} = await w.call('/pick', {count: 3}), {directors, cast} = await w.call('/credits?movie=' + movies[0].id);
   assert.deepEqual(directors, ['Lena Morrow']); assert.deepEqual(cast[0], {name: 'Imogen Vale', role: 'Dr. Ada Quill'});
 });
+
+/* ---------- updates reach everyone ---------- */
+check('each file’s address changes with its contents, so nothing keeps showing an old one', {}, async w => {
+  await w.setUp();
+  const get = async p => { const r = await fetch(w.url + p); assert.equal(r.status, 200, p); return r.text(); };
+  const hash = text => require('node:crypto').createHash('sha256').update(text).digest('hex').slice(0, 10), seen = new Set();
+  const follow = async (text, pattern) => { const found = [...text.matchAll(pattern)].map(m => m[1]); for (const f of found) { assert.match(f, /^\/?[\w-]+\.\w+\?v=[0-9a-f]{10}$/); seen.add(f.replace('/', '')); } return found.length; };
+  for (const page of ['/', '/signin', '/setup', '/settings', '/now']) assert.ok(await follow(await get(page), /(?:href|src)="([^"]+\.(?:css|js|svg|png|webmanifest)[^"]*)"/g) >= 5, page);
+  assert.ok(await follow(await get('/picker.css'), /url\(([^)]+)\)/g) >= 2); assert.ok(await follow(await get('/app.webmanifest'), /"src":\s*"([^"]+)"/g) >= 2);
+  for (const f of seen) { const r = await fetch(`${w.url}/${f}`), body = Buffer.from(await r.arrayBuffer()); assert.equal(r.status, 200, f); assert.equal(hash(body), f.split('?v=')[1], f); }
+  assert.ok(!(await get('/signin')).includes(require('../package.json').version));      // strangers aren't told which version this is
+});

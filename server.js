@@ -944,6 +944,19 @@ const POST = {
 
 const PAGES = {'/': 'index.html', '/signin': 'signin.html', '/setup': 'setup.html', '/settings': 'settings.html', '/now': 'now.html'};
 for (const f of ['style.css', 'picker.css', 'forms.css', 'common.js', 'index.js', 'votes.js', 'polls.js', 'search.js', 'three.js', 'device.js', 'sw.js', 'app.webmanifest', 'signin.js', 'setup.js', 'settings.js', 'now.css', 'now.js', 'cases.svg', 'tmdb.svg', 'logo.svg', 'icon.svg', 'touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-mask.png', 'badge.png']) PAGES['/' + f] = f;
+// Pages, styles and the app's manifest name each file with a code made from its contents, such as picker.css?v=1a2b3c4d5e.
+// After an update the address changes, so a browser or proxy that kept the old file asks for the new one.
+const NAMES = {'.html': /((?:href|src)=")(\/?[\w-]+\.\w+)(?=")/g, '.css': /(url\()([\w-]+\.\w+)(?=\))/g, '.webmanifest': /("src":\s*")([\w-]+\.\w+)(?=")/g};
+const files = new Map();                       // name -> {body, code}. Read once, because they only change with an update
+function file(name){
+  if (!files.has(name)) {
+    let body = fs.readFileSync(path.join(PUBLIC, name));
+    const names = NAMES[path.extname(name)];
+    if (names) body = Buffer.from(body.toString().replace(names, (all, before, x) => { const f = x.replace('/', ''); return Object.hasOwn(PAGES, '/' + f) ? `${before}${x}?v=${file(f).code}` : all; }));
+    files.set(name, {body, code: crypto.createHash('sha256').update(body).digest('hex').slice(0, 10)});
+  }
+  return files.get(name);
+}
 const TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json'};
 const PAGE_HEADERS = {
   'Cache-Control': 'no-cache', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
@@ -988,7 +1001,7 @@ async function handle(req, res){
   if (req.method !== 'GET' && req.method !== 'HEAD') throw new Fail(405, 'Not allowed');
   if (Object.hasOwn(PAGES, p)) {
     res.writeHead(200, {'Content-Type': TYPES[path.extname(PAGES[p])], ...PAGE_HEADERS});
-    return res.end(fs.readFileSync(path.join(PUBLIC, PAGES[p])));
+    return res.end(file(PAGES[p]).body);
   }
   if (p === '/api/health') return json({ok: true});
   if (p === '/api/status') return json(await status(req));

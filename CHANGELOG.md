@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0-alpha.4
+
+- Updates show up right away, even behind a proxy that keeps copies of files, such as Nginx Proxy Manager with Cache Assets on
+
 ## 0.7.0-alpha.3
 
 - Three movies stand on a shelf. Picking again slides them off, and the new ones drop into place. It stays still if your device is set to reduce motion
