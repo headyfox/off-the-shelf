@@ -170,3 +170,77 @@ header{padding:26px clamp(16px,3vw,40px)}
 #pollForm .big{width:100%;justify-content:center}
 #optionsList .result.tick{border:2px solid #fff}
 #optionsList .result input{width:26px;height:26px;margin:0 0 0 auto;flex:none;accent-color:#fff;pointer-events:none}
+
+/* three at a time */
+body:not(.three) #trio,.three #result,.voting #trio{display:none}
+#trioList{--w:clamp(190px,calc((100vh - 480px) * .7),330px);list-style:none;margin:0;padding:0;display:flex;justify-content:center;gap:clamp(28px,5vw,72px)}
+#trioList li{width:var(--w);min-width:0}
+#trioList li>div{display:flex;flex-direction:column;gap:6px;min-width:0}
+#trio.changing,#trioList li.changing{opacity:.4}
+#trio,#trioList li{transition:opacity .2s}
+.cover{display:block;width:100%;aspect-ratio:2/3;padding:0;border:0;border-radius:10px;overflow:hidden;background:#2a2e36;color:#fff;margin-bottom:16px}
+.cover img{display:block;width:100%;height:100%;object-fit:cover}
+.cover span{display:flex;align-items:center;justify-content:center;height:100%;padding:16px;font-size:24px;font-weight:700;overflow-wrap:anywhere}
+.cover:hover{outline:3px solid #fff;outline-offset:3px}
+#trioList h2{font-size:clamp(22px,2vw,28px);font-weight:800;line-height:1.1;overflow-wrap:anywhere}
+#trioList p{margin:0;color:#c3c8d0;font-size:17px;line-height:1.35}
+#trioList .row{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px;margin-top:6px}
+#trioList .quiet{color:#fff}
+.small{min-height:44px;padding:0 16px;border:2px solid #fff;border-radius:6px;background:#fff;color:#111;font-weight:700;font-size:17px}
+.small:disabled{background:none;color:#fff;cursor:default}
+.three #art::after{background:none}
+
+/* a closer look at one */
+#back,#swap,#ends,#cover,#credits{display:none}
+#title:focus{outline:none}
+#about{color:#fff;margin-top:2px}
+.voting #about,.opened #about,.opened #pick,.opened #filters,.opened header{display:none}
+.opened #back{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;border:0;font-weight:600;padding:0 16px 0 12px}
+.opened #swap,.opened #credits{display:block}
+.opened #swap{display:inline-flex}
+.opened #votes:not(:empty){padding-top:26px;margin-bottom:0}
+.opened .stage{justify-content:flex-start;padding-top:26px}
+.opened #ends{display:block;margin:16px 0 0;font-size:22px;font-weight:700}
+.opened #facts{margin-top:2px;color:#c3c8d0;font-weight:400}
+.opened #title,.opened #title.long{font-size:clamp(38px,5vw,72px);line-height:1}
+.opened #overview{display:block;margin-top:20px;font-size:20px}
+#credits p{margin:20px 0 0}
+#credits p span,#credits li span{color:#c3c8d0}
+#credits h2{font-size:20px;margin:20px 0 10px}
+#credits ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 28px}
+#credits li{line-height:1.3;overflow-wrap:anywhere}
+#credits li span,#credits li strong{display:block}
+#credits li span{font-size:16px}
+/* the first thing to do is send it, or open it when there's nobody to send it to */
+.opened #send:not([hidden]):not(:disabled),.opened .actions:not(:has(#send:not([hidden]))) #open{order:-1;background:#fff;color:#111;font-weight:800}
+@media(min-width:900px){
+  .opened #art img{filter:blur(48px) brightness(.55);transform:scale(1.2)}
+  .opened #result{display:grid;grid-template-columns:min(440px,32vw,calc((100vh - 200px) * .69)) minmax(0,1fr);column-gap:clamp(36px,5vw,72px);align-content:center;margin:auto;width:100%;max-width:1320px}
+  .opened #result>*{grid-column:2}
+  .opened #cover{display:block;grid-column:1;grid-row:1/span 8;align-self:center;margin:0}
+  .opened #cover:empty{background:none}
+  #cover{aspect-ratio:2/3;border-radius:12px;overflow:hidden}
+  #cover img{width:100%;height:100%;object-fit:cover;display:block}
+}
+@media(max-width:899px){
+  .opened #art{bottom:auto;height:300px}
+  .opened #art::after{background:linear-gradient(rgb(21 23 28 / .1) 30%,#15171c)}
+  .opened #result{margin-top:110px}
+  #ends span{display:none}
+  .opened #ends{margin-top:10px;font-size:19px}
+  .opened #overview{font-size:18px;margin-top:14px}
+  #credits ul{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
+  .opened .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .opened .actions .big{justify-content:center;padding:0 6px;text-align:center;line-height:1.15;font-size:17px}
+}
+@media(max-width:760px){
+  #trioList{flex-direction:column;gap:22px}
+  #trioList li{width:auto;display:flex;gap:16px}
+  #trioList .cover{flex:none;width:104px;margin:0;border-radius:8px;align-self:flex-start}
+  #trioList .cover span{font-size:15px;padding:8px}
+  #trioList li>div{flex:1;gap:4px}
+  #trioList p{font-size:16px}
+  .three .stage{justify-content:flex-start}
+  #trio .actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  #trio .actions .big{justify-content:center;padding:0 8px;text-align:center;line-height:1.15}
+}

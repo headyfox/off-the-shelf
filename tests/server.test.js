@@ -682,3 +682,48 @@ check('settings from before people signed in carry over', {settings: old}, async
   assert.equal(s.people.length, 1, 'people on a different server are left behind');
   assert.ok(!/"pin"|zzz/.test(w.file('settings.json')));
 });
+
+/* ---------- three at a time ---------- */
+check('three movies: all different, and swapping one never brings back another', {}, async w => {
+  await w.setUp();
+  const ids = d => d.movies.map(m => m.id);
+  for (let i = 0; i < 20; i++) { const d = await w.call('/pick', {count: 3}); assert.equal(new Set(ids(d)).size, 3); assert.equal(d.movie.id, d.movies[0].id); assert.equal(d.library, 620); }
+  assert.equal((await w.call('/pick', {})).movies, undefined);
+  for (const count of [0, 4, 500, '3', null]) assert.equal((await w.call('/pick', {count})).movies, undefined, String(count));
+  await w.call('/settings/tmdb', {key: 'tmdb-key'}); await w.call('/settings/services', {region: 'US', services: [{id: 15, name: 'Hulu'}]});
+  for (let i = 0; i < 8; i++) { const d = await w.call('/pick', {count: 3}); assert.equal(new Set(d.movies.map(m => m.tmdb)).size, 3); }
+  const online = await w.call('/pick', {count: 3, filters: {where: ['15']}}); assert.ok(online.movies.length === 3 && online.movies.every(m => m.services.includes('Hulu')));
+});
+check('three movies: a small library gives what it has, and a swap says when nothing is left', {count: 4}, async w => {
+  await w.setUp();
+  let {movies} = await w.call('/pick', {count: 3}); assert.equal(movies.length, 3);
+  for (let i = 0; i < 12; i++) {                 // the only one left is the fourth, every time
+    const {movie} = await w.call('/pick', {not: movies.map(({id, tmdb}) => ({id, tmdb}))});
+    assert.ok(movie && !movies.some(m => m.id === movie.id)); movies = [movies[1], movies[2], movie];
+  }
+  const few = await w.call('/pick', {count: 3, filters: {genre: movies[0] && 'Comedy'}}); assert.equal(few.movies.length, 1);
+  const none = await w.call('/pick', {filters: {genre: 'Comedy'}, not: few.movies}); assert.equal(none.movie, null);
+  for (const not of ['x', [null], [{}], {id: 1}]) assert.equal((await w.call('/pick', {not})).status, 200);
+});
+check('credits: who directed a movie and who’s in it', {}, async w => {
+  await w.setUp();
+  const {movie} = await w.call('/pick', {}), all = {directors: ['Lena Morrow'], cast: ['Imogen Vale', 'Tomas Reyes', 'Priya Anand', 'Oskar Lindgren', 'June Whitlock', 'Dele Adeyemi']};
+  const of = async id => { const {directors, cast, status} = await w.call('/credits?movie=' + encodeURIComponent(id)); return {status, directors, cast: cast?.map(x => x.name)}; };
+  const five = (5).toString(16).padStart(32, '0');
+  if (movie.id !== five) assert.deepEqual(await of(movie.id), {status: 200, ...all});
+  assert.deepEqual(await of(five), {status: 200, directors: [], cast: []});
+  assert.equal((await of('nope')).status, 404); assert.equal((await of('')).status, 404); assert.equal((await of('../Users')).status, 404);
+  assert.deepEqual(await of('tmdb-5003'), {status: 200, directors: [], cast: []});
+  await w.call('/settings/seerr', {url: w.at.seerr, key: 'seerr-key'});
+  const online = {status: 200, directors: ['Callum Ashby', 'June Castellan'], cast: ['Rosa Quintero']};
+  assert.deepEqual(await of('tmdb-5003'), online);
+  await w.call('/settings/tmdb', {key: 'tmdb-key'});
+  assert.deepEqual(await of('tmdb-5007'), online); assert.deepEqual(await of(five), online);       // TMDB fills in what the library doesn't know
+  assert.equal((await w.call('/credits?movie=' + movie.id, null, {'X-Session': ''})).status, 401);
+});
+for (const type of ['emby', 'plex']) check(`credits: from ${type}`, {}, async w => {
+  if (type === 'emby') await w.setUp('sam', 'emby');
+  else { const f = await w.call('/setup/plex/start', {}); await w.call('/setup/plex/check', {flow: f.flow}); const c = await w.call('/setup/plex/check', {flow: f.flow}); w.session = (await w.call('/setup/plex/connect', {flow: f.flow, server: (c.servers || [{id: 'plex-server'}])[0].id})).session; }
+  const {movies} = await w.call('/pick', {count: 3}), {directors, cast} = await w.call('/credits?movie=' + movies[0].id);
+  assert.deepEqual(directors, ['Lena Morrow']); assert.deepEqual(cast[0], {name: 'Imogen Vale', role: 'Dr. Ada Quill'});
+});

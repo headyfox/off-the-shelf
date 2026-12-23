@@ -381,6 +381,12 @@ async function mediaMovies(l, start, limit){
   return r.json();
 }
 
+async function peopleIn(l, id){
+  const r = await media(l.type, l.server, (l.type === 'emby' ? `/Users/${l.userId}/Items?` : `/Items?userId=${l.userId}&`) + new URLSearchParams({ids: id, recursive: true, fields: 'People'}), {token: l.token, deviceId: l.deviceId});
+  if (!r.ok) throw new Fail(502, `${LABEL[l.type]} answered with error ${r.status}.`);
+  return (await r.json()).Items?.[0]?.People || [];
+}
+
 /* ---------- Plex ---------- */
 const plexHeaders = token => ({Accept: 'application/json', 'X-Plex-Product': 'Off the Shelf', 'X-Plex-Device-Name': 'Movie picker',
   'X-Plex-Client-Identifier': settings.deviceId, ...(token && {'X-Plex-Token': token})});
@@ -569,26 +575,59 @@ async function filterOptions(url, me){
 }
 
 // Counts the movies that match and chooses one: {library, streaming, empty, trouble, movie, problem}
-// rejected: movies that can't come up, as {id, tmdb}.
-async function search({me, people, filters: f, seen, rejected = [], gone = () => false}){
+// rejected: movies that can't come up, as {id, tmdb}. count: how many to choose. With more than one, all of them are in movies.
+async function search({me, people, filters: f, seen, rejected = [], count = 1, gone = () => false}){
   const {library: both, streaming: stream} = picker.places(f, streaming()), ids = new Set(rejected.map(x => x.id)), not = new Set(rejected.map(x => x.tmdb).filter(Boolean));
   const movies = await moviesFor(me, people), fits = picker.matches(f), pool = both ? movies.filter(m => fits(m) && !ids.has(m.id) && !not.has(m.tmdb)) : [];
   const known = fn => fn.catch(err => { if (!(err instanceof Fail)) console.error(err); return {failed: err instanceof Fail ? err.message : 'Something went wrong. Check the container’s log.'}; });
   const c = stream && await known(catalog(f, stream));
   const answer = {library: pool.length, streaming: stream ? c.total || 0 : null, empty: !movies.length, trouble: c?.failed || '', movie: null, problem: ''};
   if (gone() || !answer.library && !answer.streaming) return answer;
-  const m = await known(choose({movies, pool, both, not, catalog: c, filters: f, seen, gone}).then(movie => ({movie})));
+  const chosen = [];
+  while (chosen.length < count && !gone()) {      // one after another, so none can come up twice
+    const left = chosen.length ? pool.filter(m => !ids.has(m.id) && !not.has(m.tmdb)) : pool;
+    if (!left.length && !c?.total) break;
+    const m = await known(choose({movies, pool: left, both, not, catalog: c, filters: f, seen, gone}).then(movie => ({movie})));
+    if (m.failed && !chosen.length) answer.problem = m.failed;
+    if (!m.movie) break;
+    chosen.push(m.movie); ids.add(m.movie.id); if (m.movie.tmdb) not.add(m.movie.tmdb);
+  }
   saveShown();
-  if (m.failed) answer.problem = m.failed;
-  else if (m.movie) answer.movie = describe(m.movie, people.length);
+  if (chosen.length) answer.movie = describe(chosen[0], people.length);
+  if (count > 1) answer.movies = chosen.map(m => describe(m, people.length));
   return answer;
 }
 
-async function pick({who, filters}, req, me){
+// count: up to three at once. not: the ones already on screen, as {id, tmdb}, so changing one doesn't bring back another.
+async function pick({who, filters, count, not}, req, me){
   who ??= me.id;
-  const people = peopleFor(me, who), answer = await search({me, people, filters: picker.cleanFilters(filters), seen: shownTo(shownKey(me, who)), gone: () => req.socket.destroyed});
+  const onScreen = (Array.isArray(not) ? not : []).slice(0, 3).map(x => ({id: String(x?.id), tmdb: String(x?.tmdb || '')}));
+  const people = peopleFor(me, who), answer = await search({me, people, rejected: onScreen, count: [2, 3].includes(count) ? count : 1, filters: picker.cleanFilters(filters), seen: shownTo(shownKey(me, who)), gone: () => req.socket.destroyed});
   if (!answer.movie && !answer.problem && (answer.library || answer.streaming)) answer.problem = 'Nothing on your services matches. Loosen a filter.';
   return answer;
+}
+
+// Who made a movie and who's in it: {directors: [names], cast: [{name, role}]}. Asked for only when someone opens it.
+const CAST = 6;
+async function credits(url, me){
+  const id = (url.searchParams.get('movie') || '').slice(0, 40), on = /^tmdb-(\d{1,9})$/.exec(id)?.[1];
+  const named = list => list.map(x => ({name: String(x.name || '').slice(0, 100), role: String(x.role || '').slice(0, 100)})).filter(x => x.name);
+  const from = d => ({directors: (d.credits?.crew || []).filter(x => x.job === 'Director').map(x => x.name).slice(0, 3), cast: named((d.credits?.cast || []).slice(0, CAST).map(x => ({name: x.name, role: x.character})))});
+  const online = async n => settings.tmdbKey ? from(await tmdb('/movie/' + n, new URLSearchParams({append_to_response: 'credits'}))) : settings.seerr ? from(await seerr.details(n)) : {directors: [], cast: []};
+  if (on) return online(on);
+  const m = (await moviesFor(me, visible(me))).find(x => x.id === id);
+  if (!m) throw new Fail(404, 'That movie isn’t there any more. Pick another one.');
+  const l = library([...m.owners][0]);
+  let directors, cast;
+  if (l.type === 'plex') {
+    const d = (await plexGet(l, '/library/metadata/' + encodeURIComponent(id))).Metadata?.[0] || {};
+    directors = (d.Director || []).map(x => x.tag); cast = named((d.Role || []).slice(0, CAST).map(x => ({name: x.tag, role: x.role})));
+  } else {
+    const all = await peopleIn(l, id);
+    directors = all.filter(x => x.Type === 'Director').map(x => x.Name); cast = named(all.filter(x => x.Type === 'Actor').slice(0, CAST).map(x => ({name: x.Name, role: x.Role})));
+  }
+  if (!directors.length && !cast.length && m.tmdb) return online(m.tmdb).catch(() => ({directors: [], cast: []}));
+  return {directors: directors.filter(Boolean).slice(0, 3), cast};
 }
 
 // Finds a movie by name, in the libraries of everyone who shares and on their services: {movies, trouble}
@@ -904,7 +943,7 @@ const POST = {
 };
 
 const PAGES = {'/': 'index.html', '/signin': 'signin.html', '/setup': 'setup.html', '/settings': 'settings.html', '/now': 'now.html'};
-for (const f of ['style.css', 'picker.css', 'forms.css', 'common.js', 'index.js', 'votes.js', 'polls.js', 'search.js', 'device.js', 'sw.js', 'app.webmanifest', 'signin.js', 'setup.js', 'settings.js', 'now.css', 'now.js', 'tmdb.svg', 'logo.svg', 'icon.svg', 'touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-mask.png', 'badge.png']) PAGES['/' + f] = f;
+for (const f of ['style.css', 'picker.css', 'forms.css', 'common.js', 'index.js', 'votes.js', 'polls.js', 'search.js', 'three.js', 'device.js', 'sw.js', 'app.webmanifest', 'signin.js', 'setup.js', 'settings.js', 'now.css', 'now.js', 'tmdb.svg', 'logo.svg', 'icon.svg', 'touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-mask.png', 'badge.png']) PAGES['/' + f] = f;
 const TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json'};
 const PAGE_HEADERS = {
   'Cache-Control': 'no-cache', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
@@ -961,6 +1000,7 @@ async function handle(req, res){
   if (p === '/api/options') return json(await filterOptions(url, me));
   const image = p.match(/^\/api\/(poster|backdrop)\/([0-9a-f-]{36})\/([0-9a-z-]{1,36})$/i);
   if (image) return picture(image[1], image[2], image[3], req.household && household().find(x => x.id === image[2]) || me, res, url.searchParams.has('small'));
+  if (p === '/api/credits') return json(await credits(url, me));
   if (p === '/api/trailer') return json(await trailer(url));
   if (p === '/api/seerr') return json(await seerrState(url, me));
   if (p.startsWith('/api/tmdb/') && TMDB_OPEN.test(p.slice(9))) return json(await tmdb(p.slice(9), url.searchParams));

@@ -6,6 +6,8 @@ const timeLeft = p => p.deadline ? (minutesLeft(p) >= 60 ? '1 hour left' : `${mi
 const pollTitle = p => p.options ? and(p.options.map(m => m.title)) : p.movie?.title;
 const needsMe = p => p.state === 'open' && p.phase === 'voting' && p.answer === 'waiting';
 const myTurn = () => polls.find(p => p.state === 'open' && ['choosing', 'cycle'].includes(p.phase) && p.chooser?.id === app.me.id);
+// Whether you've just sent this one to the group. When it's your turn to pick, anything can be sent
+const pollSent = m => !myTurn() && polls.some(p => p.state === 'open' && p.phase === 'voting' && p.sentBy.id === app.me.id && (p.movie?.id === m?.id || p.options?.some(o => o.id === m?.id)));
 const pollsToDo = () => polls.filter(p => needsMe(p) || p.state === 'agreed' || myTurn() === p).length;
 const SAID = {in: 'In', no: 'Not this one', out: 'Out tonight', answered: 'Answered', waiting: 'Waiting'};
 
@@ -30,7 +32,7 @@ function pollRows(row){
       : row(`It’s a tie on ${p.history.at(-1)?.titles.join(', ') || title}. ${p.chooser.name} is picking what’s next`);
     if (p.phase === 'cycle') return turn ? row('Everyone’s had a turn, and it’s back to you', button('Pick again', () => change('/polls/decide', {id: p.id, choice: 'again'}), 'act'), pass(), button('End for tonight', () => change('/polls/decide', {id: p.id, choice: 'end'})))
       : row(`Everyone’s had a turn. Waiting for ${p.chooser.name} to decide`);
-    if (needsMe(p)) return row(`${p.sentBy.name === 'Someone' ? 'The group poll has a new movie' : `${p.sentBy.name} sent ${p.options ? `${p.options.length} ideas` : title} to the group`}. ${timeLeft(p)}`, button('Vote', () => openPoll(p), 'act'));
+    if (needsMe(p)) return row(`${p.sentBy.name === 'Someone' ? 'The group poll has a new movie' : `${p.sentBy.id === app.me.id ? 'You' : p.sentBy.name} sent ${p.options ? `${p.options.length} ideas` : title} to the group`}. ${timeLeft(p)}`, button('Vote', () => openPoll(p), 'act'));
     const b = [p.mine && button('Go with what we have', () => change('/polls/now', {id: p.id}), 'act'), p.mine && button('Cancel poll', () => change('/polls/cancel', {id: p.id}))].filter(Boolean);
     return row(`${p.mine ? 'Your poll' : `${p.by.name}’s poll`}: ${title}. ${answers}. ${timeLeft(p)}`, ...b);
   });
@@ -40,7 +42,7 @@ function pollRows(row){
 async function openPoll(p){
   const id = ++run;
   waiting?.abort();
-  vote = null; looking = null; poll = p;
+  vote = null; looking = null; poll = p; setOpened(false);
   document.body.classList.add('voting');
   $('retry').hidden = true; $('result').classList.add('changing'); say('');
   drawVotes();
