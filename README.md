@@ -5,6 +5,7 @@ Can't decide what to watch? Off the Shelf picks a random movie from your Jellyfi
 ![A movie picked at random, with its artwork filling the screen](docs/picker.png)
 
 - **Fair picks.** Every matching movie has the same chance, and nothing repeats until they've all come up.
+- **One movie or three.** See three side by side, swap the ones you don't fancy, and open any of them for the summary, director and cast.
 - **Say what you want in a sentence:** genre, length, decade, and whether you've seen it.
 - **Sign in with the account you already have.** Your profile and watch history come with it.
 - **Search for a movie** you already have in mind, across your library and your streaming services at once.
@@ -131,7 +132,8 @@ Send the key as `Authorization: Bearer YOUR-KEY`. These may still change before 
 | Request | What it does |
 | --- | --- |
 | `GET /api/status` | Who the key belongs to, who they share with, and their streaming services |
-| `POST /api/pick` | Picks a movie. All optional: `{"who": "together", "filters": {"genre": "Comedy", "length": 120, "decade": 1990, "unwatched": true, "where": ["library", "8"]}}` |
+| `POST /api/pick` | Picks a movie. All optional: `{"who": "together", "filters": {"genre": "Comedy", "length": 120, "decade": 1990, "unwatched": true, "where": ["library", "8"]}}`. With `"count": 3`, `movies` has up to three. `"not": [{"id": "MOVIE-ID", "tmdb": "438631"}]` leaves movies out |
+| `GET /api/credits?movie=MOVIE-ID` | Who directed a movie, and up to six of its cast |
 | `GET /api/options` | The genres and decades to choose from |
 | `GET /api/search?q=dune` | Finds movies by name. `services` is empty for ones that aren't on yours |
 | `GET /api/seerr?tmdb=438631` | Whether Seerr has a movie: `{"state": "available"}`, `"requested"` (with `waiting` while it needs approval), `"none"`, or `null` without Seerr |

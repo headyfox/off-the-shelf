@@ -101,5 +101,11 @@ module.exports = ({get, Fail}) => {
     return data.results.filter(r => r.mediaType === 'movie' && Number.isInteger(r.id) && r.title).slice(0, 12).map(r => fromSeerr(r));
   }
 
-  return {check, state, request, movie, search};
+  // Everything Seerr has about a movie, which includes TMDB's cast and crew
+  async function details(tmdb){
+    const {status, data} = await ask(`/movie/${tmdb}`);
+    return status === 200 && data ? data : {};
+  }
+
+  return {check, state, request, movie, search, details};
 };
