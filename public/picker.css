@@ -1,5 +1,5 @@
 header{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;padding:14px clamp(16px,3vw,36px)}
-header nav{display:flex;align-items:center;gap:14px;margin-left:auto}
+header nav{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px 14px;margin-left:auto;min-width:0}
 
 /* who's watching */
 #who{display:flex;flex-wrap:wrap;gap:6px;border:0;margin:0;padding:0;min-width:0}
@@ -85,6 +85,7 @@ header{padding:26px clamp(16px,3vw,40px)}
   #filters{font-size:17px;line-height:2.2}#filters select{height:38px}#filters{--under:6px}
   #who{gap:4px}.stage{gap:14px}
   #who span{padding:0 10px}.pill{padding:0 12px}
+  header nav{column-gap:8px}
 }
 /* on upright screens the words start near the top, so the picture darkens sooner */
 @media(orientation:portrait){#art::after{background:linear-gradient(rgb(10 11 14 / .15),rgb(10 11 14 / .72) 22%,rgb(10 11 14 / .8) 55%,rgb(10 11 14 / .96) 80%)}}
