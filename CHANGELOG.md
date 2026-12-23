@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.3
+
+- See three movies at a time. Choose **three movies** in the sentence under the picker, swap any one of them, or send all three to someone to choose from
+- Open a movie for a closer look: when it would end, the summary, the director and the cast
+
 ## 0.5.2
 
 - Seerr is now an optional step in first-time setup, after streaming. It's still in Settings too

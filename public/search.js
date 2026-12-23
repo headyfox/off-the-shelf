@@ -44,9 +44,11 @@ function resultRow(m, choose = () => { $('search').close(); showFound({...m, sea
 async function showFound(m){
   const id = ++run;
   waiting?.abort();
-  $('pick').disabled = true; $('result').classList.add('changing');
+  if (three) { showCount(); lockPick(false); return openMovie(m); }
+  if (opened) setOpened(false);
+  lockPick(true); $('result').classList.add('changing');
   if (!await present(m, id)) return;
   current = m;
   $('result').classList.remove('changing');
-  showCount(); $('pick').disabled = false; offerToSend();
+  showCount(); lockPick(false); offerToSend();
 }

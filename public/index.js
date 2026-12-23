@@ -1,6 +1,7 @@
 const FILTERS = ['genre', 'length', 'decade', 'unwatched'];
 
 let app = null;                               // {profiles: [{id, name, label}], hasTmdbKey, services}
+const lockPick = off => { $('pick').disabled = $('pickThree').disabled = off; };
 const streamingOn = () => app.hasTmdbKey && app.services.length > 0;
 
 /* ---------- library and filters ---------- */
@@ -53,8 +54,8 @@ function loadFailed(err){
 async function loadPerson(){
   const id = ++run, w = who;                  // abandons any pick for the previous person
   waiting?.abort();
-  $('retry').hidden = true; $('result').hidden = true; $('filters').hidden = true; $('pick').disabled = true;
-  found = current = null; $('searchButton').disabled = true;
+  $('retry').hidden = true; $('result').hidden = true; $('filters').hidden = true; lockPick(true);
+  found = current = trio = null; $('searchButton').disabled = true; $('trioList').replaceChildren(); setOpened(false);
   say('Loading movies…', 'busy');
   let choices;
   try { choices = await api('/options?who=' + w); } catch (err) { if (id === run) loadFailed(err); return; }
@@ -143,7 +144,7 @@ $('placesMenu').addEventListener('focusout', e => { if (e.relatedTarget && !$('p
 
 function showCount(){
   const n = found.library + (found.streaming || 0), num = found.library.toLocaleString(), total = found.streaming || 0;
-  $('pick').disabled = !n;
+  lockPick(!n);
   say(found.trouble ? found.trouble + (n ? ` Choosing from ${libraryLabel()} for now.` : '') :
     found.empty && !wantStreaming() ? 'No movies found. Check that this account can see a movie library.' :
     !n ? 'No movies match. Loosen a filter.' :
@@ -164,25 +165,28 @@ for (const f of FILTERS) $(f).addEventListener('change', () => {
 // The server counts what matches and chooses. changed: the filters are new, so the old count no longer applies.
 async function pickOne(changed){
   const id = ++run;
+  if (opened) setOpened(false);
   waiting?.abort(); waiting = new AbortController();           // the server doesn't mark a movie as shown if nobody is waiting for it
-  $('pick').disabled = true; $('retry').hidden = true; $('result').classList.add('changing');
+  lockPick(true); $('retry').hidden = true; $('result').classList.add('changing'); $('trio').classList.add('changing');
+  if (three && !trio) say('Picking three movies…', 'busy');
   if (changed && wantStreaming()) say('Checking your streaming services…', 'busy');
   let problem = '';
   try {
-    const answer = await api('/pick', {who, filters: chosen()}, waiting.signal);
+    const answer = await api('/pick', {who, filters: chosen(), ...(three && {count: 3})}, waiting.signal);
     if (id !== run) return;
     found = answer; $('searchButton').disabled = false;
-    if (changed) { showCount(); $('pick').disabled = true; }
-    if (answer.movie) {
+    if (changed) { showCount(); lockPick(true); }
+    if (three) { if (answer.movies.length) { trio = answer.movies; drawTrio(); } }
+    else if (answer.movie) {
       if (!await present(answer.movie, id)) return;
       current = answer.movie; offerToSend();
     }
     problem = answer.problem;
   } catch (err) { problem = err.message; }
   if (id !== run) return;
-  $('result').classList.remove('changing');
+  $('result').classList.remove('changing'); $('trio').classList.remove('changing');
   if (found) showCount();
-  if (problem) { say(problem, 'error'); $('pick').disabled = false; $('retry').hidden = !$('result').hidden; }
+  if (problem) { say(problem, 'error'); lockPick(false); $('retry').hidden = three ? !!trio : !$('result').hidden; }
 }
 $('pick').onclick = () => pickOne();
 
@@ -196,24 +200,25 @@ async function present(m, id){
 
 /* ---------- trailer ---------- */
 let trailerId = null;
+const hasTrailer = m => m.trailers.length || (m.tmdb && app.hasTmdbKey) ? api(`/trailer?ids=${m.trailers.join()}&tmdb=${m.tmdb}`).then(t => t.id, () => null) : Promise.resolve(null);
 async function findTrailer(m, id){            // the button appears only once a playable trailer is found
-  if (!m.trailers.length && !(m.tmdb && app.hasTmdbKey)) return;
-  const trailer = await api(`/trailer?ids=${m.trailers.join()}&tmdb=${m.tmdb}`).catch(() => null);
-  if (id !== run || !trailer?.id) return;
-  trailerId = trailer.id;
+  const found = await hasTrailer(m);
+  if (id !== run || !found) return;
+  trailerId = found;
   $('trailerButton').hidden = false;
 }
-$('trailerButton').onclick = () => {
+$('trailerButton').onclick = () => playTrailer(trailerId, $('title').textContent);
+function playTrailer(id, title){
   const frame = document.createElement('iframe');
-  frame.title = `Trailer for ${$('title').textContent}`;
+  frame.title = `Trailer for ${title}`;
   frame.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
   frame.allowFullscreen = true;
   frame.referrerPolicy = 'strict-origin-when-cross-origin';     // YouTube refuses to play (error 153) without it
-  frame.src = `https://www.youtube-nocookie.com/embed/${trailerId}?autoplay=1&rel=0&playsinline=1`;
-  $('trailerTitle').textContent = $('title').textContent;
+  frame.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&playsinline=1`;
+  $('trailerTitle').textContent = title;
   $('player').replaceChildren(frame);
   $('trailer').showModal();
-};
+}
 $('trailerClose').onclick = () => $('trailer').close();
 $('trailer').onclick = e => { if (e.target === $('trailer')) $('trailer').close(); };       // a click outside the window
 $('trailer').addEventListener('close', () => $('player').replaceChildren());                // stops the video
@@ -273,15 +278,16 @@ $('request').onclick = async () => {
   catch (err) { if (id !== run) return; showRequest({state: 'none'}); say(err.message, 'error'); }
 };
 
+const lasts = min => min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min}m`;
 const notHere = () => streamingOn() ? 'not in your library or on your services' : 'not in your library';
 const and = list => list.length > 2 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list.join(' and ');
 function show(m, art){
   trailerId = null; $('trailerButton').hidden = true;
   showArt(art);
 
-  const min = m.minutes, h = Math.floor(min / 60), label = app.profiles[0].label, where = and(m.services || [label, ...(m.also || [])]), missing = m.services?.length === 0;
+  const min = m.minutes, label = app.profiles[0].label, where = and(m.services || [label, ...(m.also || [])]), missing = m.services?.length === 0;
   $('title').textContent = m.title; $('title').className = m.title.length > 26 ? 'long' : '';
-  $('facts').textContent = [m.year, min && (h ? `${h}h ${min % 60}m` : `${min}m`), m.rating, missing ? notHere() : m.from ? `on ${m.from}’s ${where}` : `on ${where}`,
+  $('facts').textContent = [m.year, !opened && min && lasts(min), m.rating, missing ? notHere() : m.from ? `on ${m.from}’s ${where}` : `on ${where}`,
     m.watched && (vote || who === 'together' || m.searched && others().length ? 'watched by ' + m.seenBy.join(' and ') : 'watched before')].filter(Boolean).join(', ');
   $('overview').textContent = m.overview || 'No description available.';
   $('open').textContent = missing ? 'See it on TMDB' : m.services ? 'Where to stream it' : `Open in ${label}`;

@@ -13,23 +13,21 @@ function offerToSend(){
   $('send').disabled = sent;
   $('send').textContent = sent ? 'Sent' : list.length === 1 ? `Send to ${list[0].name}` : 'Send to…';
   const added = aside.some(m => m.id === current?.id);
-  $('add').hidden = $('send').hidden || sent || (!added && aside.length >= 3);
+  $('add').hidden = $('send').hidden || sent || (three && trio?.includes(current)) || (!added && aside.length >= 3);
   $('add').disabled = added;
   $('add').textContent = added ? 'Added as an option' : 'Add as an option';
 }
 function chooseWho(then, text = 'Who should vote on it?'){
   const list = others();
-  if (list.length === 1) return then(list[0]);
+  if (list.length === 1) return then(list[0]);      // no need to ask
   $('sendTitle').textContent = text;
   $('sendNames').replaceChildren(...list.map(p => button(p.name, () => { $('sendTo').close(); then(p); }, 'big')));
   $('sendTo').showModal();
 }
 $('sendCancel').onclick = () => $('sendTo').close();
-$('send').onclick = () => chooseWho(async p => {
-  $('send').disabled = true;
-  await change('/votes/send', {to: p.id, movie: current.id, specific: !!current.searched, filters: chosen()});      // a no to a movie you looked for doesn't bring up another one
-  offerToSend();
-});
+// a no to a movie you looked for doesn't bring up another one
+const sendOne = (m, before = () => {}) => chooseWho(async p => { before(); await change('/votes/send', {to: p.id, movie: m.id, specific: !!m.searched, filters: chosen()}); offerToSend(); drawSends(); });
+$('send').onclick = () => sendOne(current, () => { $('send').disabled = true; });
 $('add').onclick = async () => { $('add').disabled = true; await change('/votes/add', {movie: current.id}); offerToSend(); };
 const sendOptions = () => chooseWho(p => change('/votes/send', {to: p.id, movies: aside.map(m => m.id), specific: true, filters: chosen()}), 'Who should choose?');
 
@@ -77,6 +75,7 @@ function take(d){
   drawVotes();
   tellCleared();
   if (current) offerToSend();
+  drawSends();
 }
 
 // Someone cleared tonight's movie, or passed on your ideas. Waits its turn if another window is open, such as a trailer.
@@ -143,7 +142,7 @@ device.start(async message => {
 async function openVote(v){
   const id = ++run, yours = v.state === 'yours';
   waiting?.abort();
-  vote = v; looking = null;
+  vote = v; looking = null; setOpened(false);
   document.body.classList.add('voting');
   $('retry').hidden = true; $('result').classList.add('changing');
   say('');
@@ -193,9 +192,11 @@ async function closeVote(){
   showOptions(null);
   for (const id of ['ask', 'yes', 'no', 'later']) $(id).hidden = true;
   $('open').hidden = false;
-  if (!current) { $('result').classList.remove('changing'); return loadPerson(); }           // the picker hadn't started yet
+  layout();
+  if (three && trio) { ++run; showArt(null); $('trio').classList.remove('changing'); showCount(); return drawSends(); }
+  if (!current || three) { $('result').classList.remove('changing'); return loadPerson(); }           // the picker hadn't started yet
   const id = ++run;
-  $('result').classList.add('changing'); $('pick').disabled = true;
+  $('result').classList.add('changing'); lockPick(true);
   if (!await present(current, id)) return;
   $('result').classList.remove('changing');
   showCount(); offerToSend();

@@ -414,3 +414,50 @@ check('requesting with Seerr', {}, async w => {
   await alex.locator('#request', {hasText: /^Request$/}).click(); await alex.locator('#request', {hasText: /^Requested$/}).waitFor();
   assert.deepEqual(w.seerr.requests.at(-1), {by: 9, tmdb: 5012, type: 'movie'});
 });
+
+check('three movies: open one, swap one, send them, and go back to one', {}, async w => {
+  await w.setUp(); const alex = await w.as('alex'); await w.call('/me', {share: true, name: 'Sam'}); await alex('/me', {share: true, name: 'Alex'});
+  const page = await device(w); await page.waitForURL('**/signin'); await signIn(page, 'sam'); await ready(page);
+  const cards = page.locator('#trioList li'), names = () => page.locator('#trioList h2').allInnerTexts(), three = () => page.locator('#trio:not(.changing) #pickThree:enabled').waitFor();
+  await page.locator('#howMany').selectOption('3'); await three();
+  const first = await names(); assert.equal(new Set(first).size, 3); assert.equal(await page.locator('#result').isVisible(), false);
+  assert.ok(await cards.nth(0).locator('.cover img, .cover span').first().waitFor().then(() => true));
+  // open, and back three ways
+  await cards.nth(1).locator('.cover').click(); await page.locator('#credits', {hasText: 'Directed by Lena Morrow'}).waitFor();
+  assert.equal(await text(page, '#title'), first[1]); assert.match(await text(page, '#ends'), /^(\d+h )?\d+m, ends at \d+:\d\d [AP]M/); assert.equal(await page.locator('#credits li').count(), 6);
+  for (const id of ['#open', '#send', '#swap']) assert.ok(await page.locator(id).isVisible(), id);
+  for (const id of ['#pick', '#add', '#filters', '#about', '#trio']) assert.equal(await page.locator(id).isVisible(), false, id);
+  await page.locator('#back').click(); await cards.nth(1).waitFor(); assert.deepEqual(await names(), first);
+  await cards.nth(2).locator('.cover').click(); await page.locator('#back').waitFor(); await page.goBack(); await cards.nth(2).waitFor();
+  await cards.nth(0).locator('.cover').click(); await page.locator('#back').waitFor(); await page.keyboard.press('Escape'); await cards.nth(0).waitFor(); assert.deepEqual(await names(), first);
+  // swap from the row, and from the closer look
+  await cards.nth(0).getByRole('button', {name: /^Swap/}).click(); await three(); const second = await names();
+  assert.notEqual(second[0], first[0]); assert.deepEqual(second.slice(1), first.slice(1));
+  await cards.nth(2).locator('.cover').click(); await page.locator('#swap').click();
+  await page.waitForFunction(old => document.getElementById('title').textContent !== old, second[2]); const swapped = await text(page, '#title');
+  await page.locator('#back').click(); await cards.nth(2).waitFor(); assert.deepEqual(await names(), [second[0], second[1], swapped]);
+  for (const width of [1920, 1280, 820, 390, 320]) { await page.setViewportSize({width, height: 800}); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, String(width)); }
+  await page.setViewportSize({width: 1280, height: 800});
+  // all three go to Alex, who chooses
+  await page.locator('#sendThree').click(); await page.locator('#votes', {hasText: 'Waiting for Alex to choose from'}).waitFor(); assert.equal(await text(page, '#sendThree'), 'Sent');
+  const [vote] = (await alex('/votes')).votes; assert.deepEqual(vote.options.map(m => m.title).sort(), (await names()).sort());
+  await alex('/votes/answer', {id: vote.id, movie: vote.options[1].id, yes: true});
+  await page.evaluate(() => check()); await page.locator('#votes', {hasText: 'Tonight:'}).getByRole('button', {name: 'See it'}).click();
+  await page.locator('#ask', {hasText: 'both said yes'}).waitFor(); assert.equal(await page.locator('#trio').isVisible(), false);
+  await page.locator('#later').click(); await cards.nth(0).waitFor(); assert.equal(await cards.count(), 3);
+  // one card at a time
+  await page.evaluate(() => change('/votes/end', {id: votes[0].id})); const one = (await names())[0];
+  await cards.nth(0).getByRole('button', {name: 'Send to Alex'}).click(); await page.locator('#votes', {hasText: `Waiting for Alex to vote on ${one}`}).waitFor();
+  // remembered, and back to one, which has the closer look too
+  await page.reload(); await three(); assert.equal(await cards.count(), 3);
+  await page.locator('#howMany').selectOption('1'); await ready(page); assert.equal(await page.locator('#trio').isVisible(), false);
+  const single = await text(page, '#title'); await page.locator('#about').click(); await page.locator('#credits', {hasText: 'Cast'}).waitFor(); await page.locator('#back', {hasText: 'Back'}).click();
+  await page.locator('#pick').waitFor(); assert.equal(await text(page, '#title'), single); await pick(page);
+});
+check('three movies: by yourself, with nothing left to swap', {count: 3}, async w => {
+  await w.setUp(); const page = await device(w); await page.waitForURL('**/signin'); await signIn(page, 'sam'); await ready(page);
+  await page.locator('#howMany').selectOption('3'); await page.locator('#trioList li').nth(2).waitFor();
+  assert.equal(await page.locator('#sendThree').isVisible(), false); assert.equal(await page.getByRole('button', {name: /^Send to/}).count(), 0);
+  await page.getByRole('button', {name: /^Swap/}).first().click(); await page.locator('#count', {hasText: 'Nothing else matches'}).waitFor(); assert.equal(await page.locator('#trioList li').count(), 3);
+  await page.locator('.cover').first().click(); await page.locator('#open').waitFor(); assert.equal(await page.locator('#open').evaluate(x => getComputedStyle(x).backgroundColor), 'rgb(255, 255, 255)');
+});
