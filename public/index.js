@@ -177,7 +177,7 @@ async function pickOne(changed){
     if (id !== run) return;
     found = answer; $('searchButton').disabled = false;
     if (changed) { showCount(); lockPick(true); }
-    if (three) { if (answer.movies.length) { trio = answer.movies; drawTrio(); } }
+    if (three) { if (answer.movies.length && !await drawTrio(answer.movies, id)) return; }
     else if (answer.movie) {
       if (!await present(answer.movie, id)) return;
       current = answer.movie; offerToSend();

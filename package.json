@@ -1,6 +1,6 @@
 {
   "name": "off-the-shelf",
-  "version": "0.7.0-alpha.2",
+  "version": "0.7.0-alpha.3",
   "description": "Picks a random movie from your Jellyfin, Emby or Plex library and your streaming services",
   "license": "MIT",
   "private": true,

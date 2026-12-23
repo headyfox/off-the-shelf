@@ -566,3 +566,21 @@ check('three movies and group polls: all three to the group, and a turn after a 
   await refresh(); await page.locator('#votes', {hasText: 'Tonight:'}).getByRole('button', {name: 'See it'}).first().click(); await page.locator('#ask', {hasText: 'Most of you said yes'}).waitFor();
   assert.equal(await page.locator('#back').isVisible(), false); await page.locator('#later').click(); await cards.nth(2).waitFor();
 });
+
+check('three movies: they stand on the shelf, and picking again slides and drops them', {}, async w => {
+  await w.setUp(); const page = await device(w, {reducedMotion: 'no-preference'}); await page.waitForURL('**/signin'); await page.evaluate(() => store.set('three', true)); await signIn(page, 'sam');
+  const ready3 = () => page.locator('#trio:not(.changing) #pickThree:enabled').waitFor(), names = () => page.locator('#trioList h2').allInnerTexts(), still = () => page.waitForFunction(() => !document.getAnimations().length);
+  await ready3(); await still();
+  for (const width of [1920, 1280, 1000, 820, 770]) {
+    await page.setViewportSize({width, height: 900});
+    const gap = await page.evaluate(() => { const list = document.getElementById('trioList'), top = list.getBoundingClientRect().top + parseFloat(getComputedStyle(list, '::before').top); return [...list.querySelectorAll('.cover')].map(c => Math.abs(c.getBoundingClientRect().bottom - top)); });
+    assert.ok(gap.every(g => g < 1.5), `${width}: ${gap}`); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, String(width));
+  }
+  const first = await names(); await page.locator('#pickThree').click(); await page.waitForFunction(() => document.getAnimations().length > 2); await ready3(); await still();
+  const second = await names(); assert.equal(second.length, 3); assert.ok(second.every(n => !first.includes(n)));
+  // opening one while the others are sliding off keeps the ones that were there
+  await page.locator('#pickThree').click(); await page.waitForFunction(() => document.getAnimations().length > 2); await page.evaluate(() => openMovie(trio[1]));
+  await page.locator('#back').click(); await page.locator('.cover').nth(2).waitFor(); await still(); assert.deepEqual(await names(), second);
+  assert.ok(await page.locator('.cover').evaluateAll(all => all.every(c => getComputedStyle(c).opacity === '1' && getComputedStyle(c).transform === 'none')));
+  await page.getByRole('button', {name: /^Swap/}).first().click(); await ready3(); await still(); const third = await names(); assert.notEqual(third[0], second[0]); assert.deepEqual(third.slice(1), second.slice(1));
+});

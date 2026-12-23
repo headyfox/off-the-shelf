@@ -20,11 +20,37 @@ $('howMany').onchange = () => {
 $('pickThree').onclick = () => pickOne();
 
 /* ---------- the three ---------- */
-function drawTrio(){
-  current = null;
+// The old ones slide off the shelf and the new ones drop onto it. False if something else was asked for meanwhile.
+async function drawTrio(movies, id){
+  const next = movies.map(trioCard), old = [...$('trioList').children];
+  await Promise.race([Promise.all(next.map(li => li.ready)), wait(1500)]);      // so they don't land as empty boxes
+  if (id !== run) return false;
+  $('trio').classList.remove('changing');
+  if (!await slideOff(old, id)) return false;
+  trio = movies; current = null;
   showArt(null); setOpened(false);
-  $('trioList').replaceChildren(...trio.map(trioCard));
-  drawSends();
+  $('trioList').replaceChildren(...next);
+  drawSends(); dropIn(next);
+  return true;
+}
+const wait = ms => new Promise(r => setTimeout(r, ms)), still = matchMedia('(prefers-reduced-motion: reduce)');
+async function slideOff(cards, id){
+  if (still.matches || document.hidden || !cards.length) return id === run;
+  const moves = cards.flatMap((li, i) => [
+    li.querySelector('.cover').animate([{}, {transform: 'translateY(-6px)', offset: .25}, {transform: `translateY(90px) rotate(${i % 2 ? -7 : 7}deg)`, opacity: 0}], {duration: 300, delay: i * 60, easing: 'ease-in', fill: 'forwards'}),
+    li.lastChild.animate([{}, {opacity: 0}], {duration: 180, delay: i * 60, fill: 'forwards'})]);
+  await wait(300 + (cards.length - 1) * 60);
+  if (id === run) return true;
+  moves.forEach(m => m.cancel());             // back where they were
+  return false;
+}
+function dropIn(cards){
+  if (still.matches || document.hidden) return;
+  cards.forEach((li, i) => {
+    const time = {duration: 480, delay: i * 90, fill: 'backwards'};
+    li.querySelector('.cover').animate([{transform: `translateY(-110px) rotate(${i % 2 ? 4 : -4}deg)`, opacity: 0, easing: 'ease-in'}, {transform: 'none', opacity: 1, offset: .5, easing: 'ease-out'}, {transform: 'translateY(-12px) rotate(.6deg)', offset: .7, easing: 'ease-in'}, {transform: 'none', offset: .88}, {transform: 'none'}], time);
+    li.lastChild.animate([{opacity: 0}, {opacity: 0, offset: .4}, {opacity: 1}], time);
+  });
 }
 const smaller = m => ({poster: /^https:/.test(m.poster) ? m.poster.replace('/w780/', '/w500/') : m.poster});
 function trioCard(m){
@@ -36,7 +62,8 @@ function trioCard(m){
   const where = m.services ? `on ${and(m.services)}` : m.from ? `on ${m.from}’s ${libraryLabel()}` : streamingOn() ? `on ${libraryLabel()}` : '';
   facts.textContent = [m.year, m.minutes && lasts(m.minutes), m.rating, !missing && where, m.watched && (who === 'together' ? `watched by ${and(m.seenBy)}` : 'watched before')].filter(Boolean).join(', ');
   row.append(send, trailer, swap); box.append(name, facts, row); li.append(cover, box);
-  if (m.poster) loadPicture(smaller(m), 'poster').then(img => img ? cover.append(img) : cover.append(plainCover(m))); else cover.append(plainCover(m));
+  if (!m.poster) cover.append(plainCover(m));
+  li.ready = m.poster ? loadPicture(smaller(m), 'poster').then(img => cover.append(img || plainCover(m))) : Promise.resolve();
   hasTrailer(m).then(id => { if (id) { trailer.value = id; trailer.hidden = false; } });
   return li;
 }
@@ -67,9 +94,12 @@ async function swapMovie(m){
   try {
     const {movie, problem: why} = await api('/pick', {who, filters: chosen(), not: trio.map(({id, tmdb}) => ({id, tmdb}))}, waiting.signal);
     if (id === run && movie) {
-      trio[place] = movie;
-      const card = trioCard(movie); li.replaceWith(card); drawSends();
-      if (was) openMovie(movie, false); else card.querySelector('.cover').focus();
+      const card = trioCard(movie);
+      if (!was) { await Promise.race([card.ready, wait(1500)]); li.classList.remove('changing'); }
+      if (id === run && (was || await slideOff([li], id))) {
+        trio[place] = movie; li.replaceWith(card); drawSends();
+        if (was) openMovie(movie, false); else { dropIn([card]); card.querySelector('.cover').focus({preventScroll: true}); }
+      }
     } else problem = why || 'Nothing else matches. Loosen a filter.';
   } catch (err) { problem = err.message; }
   li.classList.remove('changing'); $('swap').disabled = false;
