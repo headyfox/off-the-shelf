@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0-beta.3
+
+- Everything in 0.5.3: three movies at a time, and a closer look at one
+- Sending from there starts a group poll when two or more others are watching. After a tie, whoever picks next can send all three
+
 ## 0.6.0-beta.2
 
 - Settings fills the window: three columns on a desktop, two on a tablet, one on a phone
@@ -9,6 +14,11 @@
 A test version. Install it with `--beta`, as the README says.
 
 - Group polls: send a movie, or two or three options, to three or more people. Most saying yes settles it, an even split hands the next pick to someone else, and anyone can be out tonight
+
+## 0.5.3
+
+- See three movies at a time. Choose **three movies** in the sentence under the picker, swap any one of them, or send all three to someone to choose from
+- Open a movie for a closer look: when it would end, the summary, the director and the cast
 
 ## 0.5.2
 

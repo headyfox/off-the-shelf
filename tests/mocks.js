@@ -6,6 +6,8 @@ const TITLES = ['The Lighthouse Ledger', 'Nine Moons Over Marrow', 'Salt Road', 
   'Glass Harbor', 'Midnight at the Observatory', 'The Long Ferry', 'Harvest of Static', 'Cartographers', 'The Velvet Comet', 'Two Keys for Elba', 'Low Tide Detective', 'The Otter Conspiracy',
   'Winter Switchboard', 'Dust and Dynamos', 'A Map of the Rain', 'The Understudy', 'Signal Fires', 'Copper Canyon Waltz', 'The Last Arcade', 'Moth Season'];
 const GENRES = ['Drama', 'Comedy', 'Horror', 'Science Fiction', 'Mystery'];
+const cast = [['Imogen Vale', 'Dr. Ada Quill'], ['Lena Morrow', '', 'Director'], ['Tomas Reyes', 'Felix'], ['Priya Anand', 'Nora Quill'], ['Sam Writer', '', 'Writer'], ['Oskar Lindgren', 'The radio operator'], ['June Whitlock', 'Mrs. Harrow'], ['Dele Adeyemi', 'Captain Bright'], ['Seventh Person', 'Passer-by']];
+const credits = {cast: [{name: 'Rosa Quintero', character: 'Marisol'}], crew: [{job: 'Producer', name: 'Someone Else'}, {job: 'Director', name: 'Callum Ashby'}, {job: 'Director', name: 'June Castellan'}]};
 const PLOT = 'A lighthouse keeper finds a letter addressed to someone who has not been born yet, and sets out across three islands to deliver it on time.';
 const FIRST = ['Amber', 'Borrowed', 'Crooked', 'Distant', 'Electric', 'Folded', 'Gentle', 'Hollow', 'Iron', 'Jade', 'Last', 'Lucky', 'Northern', 'Paper', 'Restless', 'Secret', 'Silver', 'Tangled', 'Unsent', 'Wandering'];
 const SECOND = ['Archive', 'Bridge', 'Cathedral', 'Detour', 'Engine', 'Forecast', 'Garden', 'Horizon', 'Island', 'Jury', 'Kingdom', 'Letter', 'Meridian', 'Orchard', 'Parade', 'Quarry', 'River', 'Satellite', 'Tunnel', 'Voyage', 'Winter'];
@@ -69,6 +71,7 @@ function mediaServer(type, count){
     const image = /^\/Items\/(\w+)\/Images/.exec(p);
     if (image && p.includes('/Backdrop/')) return send(backdrop(type === 'emby' ? image[1] - 700 : parseInt(image[1], 16)), 200, 'image/svg+xml');
     if (image) return send(poster(type === 'emby' ? image[1] - 700 : parseInt(image[1], 16)), 200, 'image/svg+xml');
+    if (p.endsWith('/Items') && q.ids) return send({Items: [{Id: q.ids, People: q.ids === id(5) ? [] : cast.map(([Name, Role, Type = 'Actor']) => ({Name, Role, Type}))}]});
     if (p.endsWith('/Items')) {
       const start = +q.startIndex, n = Math.min(+q.limit, count - start);
       return send({TotalRecordCount: count, Items: Array.from({length: Math.max(0, n)}, (_, k) => { const i = start + k, m = movie(i); return {
@@ -94,6 +97,7 @@ function plexServer(count){
       if (token !== 'plex-server-token' || state.revoked) return send({}, 401);
       if (p === '/library/sections') return send({MediaContainer: {Directory: [{key: '1', type: 'movie'}, {key: '2', type: 'show'}]}});
       if (p === '/library/sections/1/genre') return send({MediaContainer: {Directory: GENRES.map((title, i) => ({key: String(i), title}))}});
+      if (/^\/library\/metadata\/\d+$/.test(p)) return send({MediaContainer: {Metadata: [{Director: [{tag: 'Lena Morrow'}], Role: [{tag: 'Imogen Vale', role: 'Dr. Ada Quill'}]}]}});
       if (p.endsWith('/art')) return send(backdrop(+p.split('/')[3]), 200, 'image/svg+xml');
       if (p.endsWith('/thumb')) return send(poster(+p.split('/')[3]), 200, 'image/svg+xml');
       if (p === '/library/sections/1/all') {
@@ -125,7 +129,7 @@ const tmdbServer = () => ({start: () => listen(({p, q, send}) => {
   }
   const i = +p.split('/')[2], m = movie(i);
   if (p.endsWith('/videos')) return send({results: i % 3 ? [{site: 'YouTube', type: 'Clip', key: 'a-clip-only'}] : [{site: 'Vimeo', type: 'Trailer', key: '123'}, {site: 'YouTube', type: 'Trailer', official: false, key: 'fan-trailer'}, {site: 'YouTube', type: 'Trailer', official: true, key: video('tmd', i)}]});
-  send({id: i, title: m.title, release_date: `${m.year}-03-04`, overview: PLOT, poster_path: null, runtime: m.minutes, genres: [{name: m.genre}], release_dates: {results: []}, 'watch/providers': {results: {US: {link: `https://www.themoviedb.org/movie/${i}/watch?locale=US`, [i % 2 ? 'flatrate' : 'rent']: [{provider_id: 8, provider_name: 'Netflix'}, ...(i % 6 === 3 ? [{provider_id: 15, provider_name: 'Hulu'}] : [])]}}}});
+  send({id: i, ...(q.append_to_response?.includes('credits') && {credits}), title: m.title, release_date: `${m.year}-03-04`, overview: PLOT, poster_path: null, runtime: m.minutes, genres: [{name: m.genre}], release_dates: {results: []}, 'watch/providers': {results: {US: {link: `https://www.themoviedb.org/movie/${i}/watch?locale=US`, [i % 2 ? 'flatrate' : 'rent']: [{provider_id: 8, provider_name: 'Netflix'}, ...(i % 6 === 3 ? [{provider_id: 15, provider_name: 'Hulu'}] : [])]}}}});
 })});
 
 // Stands in for Seerr, with the API key "seerr-key". sam is known by Jellyfin id, alex only by name, and kim isn't there.
@@ -146,7 +150,7 @@ function seerrServer(){
     const one = /^\/api\/v1\/movie\/(\d+)$/.exec(p);
     if (one) {
       const i = +one[1], m = movie(i);
-      return send({id: i, title: m.title, releaseDate: `${m.year}-03-04`, runtime: m.minutes, overview: PLOT, posterPath: null, relatedVideos: [{site: 'YouTube', type: 'Trailer', key: video('sre', i)}], mediaInfo: media.get(i)});
+      return send({id: i, title: m.title, releaseDate: `${m.year}-03-04`, runtime: m.minutes, overview: PLOT, posterPath: null, credits, relatedVideos: [{site: 'YouTube', type: 'Trailer', key: video('sre', i)}], mediaInfo: media.get(i)});
     }
     if (p === '/api/v1/request' && req.method === 'POST') {
       if (body.mediaId === 5005) return send({message: 'This media is blocklisted.'}, 403);

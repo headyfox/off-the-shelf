@@ -20,9 +20,17 @@
   </header>
   <div id="votes" role="status"></div>
   <div class="stage">
+    <section id="trio" aria-label="Three movies">
+      <ul id="trioList"></ul>
+      <div class="actions"><button class="big" id="pickThree" disabled>Pick three more</button><button class="big line" id="sendThree" hidden></button></div>
+    </section>
+    <button type="button" class="pill" id="back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M15 5l-7 7 7 7"/></svg><span></span></button>
     <section id="result" hidden>
-      <div aria-live="polite"><p id="ask" hidden></p><h1 id="title"></h1><p id="facts"></p></div>
+      <div id="cover" aria-hidden="true"></div>
+      <div aria-live="polite"><p id="ask" hidden></p><h1 id="title" tabindex="-1"></h1><p id="ends"></p><p id="facts"></p></div>
       <p id="overview"></p>
+      <button type="button" class="quiet" id="about">Cast and more</button>
+      <div id="credits"></div>
       <div class="actions">
         <button class="big" id="pick" disabled>Pick something else</button>
         <button class="big thumb" id="yes" hidden><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M2 10h5v11H3a1 1 0 0 1-1-1ZM9 10l3.6-7.4a1 1 0 0 1 1-.6A2.6 2.6 0 0 1 16 4.6V9h4.6a2 2 0 0 1 2 2.4l-1.6 8a2 2 0 0 1-2 1.6H9Z"/></svg> Yes</button>
@@ -32,6 +40,7 @@
         <button class="big line" id="send" hidden></button>
         <button class="big line" id="add" hidden></button>
         <button class="big line" id="request" hidden>Request</button>
+        <button class="big line" id="swap">Swap this one</button>
         <button class="big line" id="later" hidden></button>
         <button class="big line" id="out" hidden>I’m out tonight</button>
       </div>
@@ -44,7 +53,7 @@
     </section>
     <p id="count" role="status">Loading your movies…</p>
     <button class="big line" id="retry" hidden>Try again</button>
-    <p id="filters" hidden><span id="lead">Show me</span> <select id="genre" aria-label="Genre"></select>, <select id="length" aria-label="Length">
+    <p id="filters" hidden><span id="lead">Show me</span> <select id="howMany" aria-label="How many at a time"><option value="1">one movie</option><option value="3">three movies</option></select>, <select id="genre" aria-label="Genre"></select>, <select id="length" aria-label="Length">
         <option value="">any length</option><option value="90">under 1h 30m</option><option value="120">under 2 hours</option><option value="150">under 2h 30m</option></select>,
       from <select id="decade" aria-label="Decade"></select><span id="sourcePart" hidden>, on <button type="button" id="places" aria-haspopup="dialog" aria-expanded="false" aria-controls="placesMenu"></button></span>,
       that <select id="seenChoice" aria-label="Watched or not"><option value="1"></option><option value=""></option></select>.</p>
@@ -99,6 +108,7 @@
 <script src="common.js"></script>
 <script src="device.js"></script>
 <script src="index.js"></script>
+<script src="three.js"></script>
 <script src="search.js"></script>
 <script src="votes.js"></script>
 <script src="polls.js"></script>
