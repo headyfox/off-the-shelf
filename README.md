@@ -120,6 +120,14 @@ curl -fsSL https://raw.githubusercontent.com/headyfox/off-the-shelf/beta/install
 
 Run the usual command, without `--beta`, to go back. Your settings and sign-ins stay either way.
 
+## Now playing (beta)
+
+Jellyfin administrators get a **Now playing** page. It shows who's watching, on what, and how hard your server is working: whether each one plays as it is or is being converted, why, and whether the conversion is keeping up. You can stop something, or put a message on someone's screen, on devices that allow it.
+
+It uses your own Jellyfin sign-in, so there's nothing to set up. Nobody else can open it, and keys for other apps can't either. It isn't available for Emby or Plex.
+
+It's only in the beta, which you install as shown under Group polls.
+
 ## Seerr
 
 If you run [Seerr](https://github.com/seerr-team/seerr), an administrator can connect it under Settings > Seerr, with its address and the API key from Seerr's Settings > General. Search then finds movies you don't have yet, and they get a **Request** button:

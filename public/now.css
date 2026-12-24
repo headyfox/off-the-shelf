@@ -1,0 +1,48 @@
+:root{--warn:#ffcf70}
+main{padding:clamp(20px,4vh,40px) clamp(20px,3vw,48px) 40px}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 28px;margin-bottom:28px}
+header nav{display:flex;gap:24px}
+h1{font-size:clamp(34px,4vw,44px)}
+#problem:not(:empty){margin:0 0 20px}
+#playing{display:grid;gap:0 clamp(32px,4vw,64px)}
+.stream{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px 20px;align-content:start;padding:24px 0;border-top:1px solid var(--line);min-width:0}
+.art{grid-row:span 7;aspect-ratio:2/3;border-radius:6px;overflow:hidden;background:var(--fill);align-self:start}
+.art img{display:block;width:100%;height:100%;object-fit:cover}
+.stream>:not(.art){grid-column:2;margin:0;min-width:0}
+.who{color:var(--soft)}
+.who strong{color:var(--ink)}
+.stream h2{font-size:26px;overflow-wrap:anywhere}
+.note,.times{color:var(--soft);font-size:16px}
+.bar{height:5px;border-radius:3px;background:var(--fill);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ink)}
+.times{display:flex;justify-content:space-between;gap:16px}
+.how{font-weight:600}
+.video .how{color:var(--warn)}
+summary{cursor:pointer;color:var(--soft);padding:6px 0;width:fit-content}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 24px;margin:8px 0 0}
+dt{color:var(--soft)}
+dd{margin:0}
+dd.slow{color:var(--bad)}
+.buttons{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-top:18px}
+.line{min-height:44px;padding:8px 18px;border:2px solid var(--line);border-radius:8px;background:none;font-weight:600}
+.line:disabled{opacity:.5;cursor:default}
+#recent h2{font-size:22px;margin:24px 0 10px}
+#recent ul{list-style:none;margin:0;padding:0;max-width:720px}
+#recent li{display:flex;justify-content:space-between;gap:20px;padding:8px 0}
+#recent time{color:var(--soft);white-space:nowrap}
+#playing:not(:empty)+#recent{border-top:1px solid var(--line)}
+
+/* the one your server works hardest on gets the room, and its artwork */
+.lead{display:flex;flex-direction:column;gap:12px;border-top:0;padding-top:0}
+.lead .art{aspect-ratio:16/7;border-radius:10px;width:100%}
+.lead .art.tall{aspect-ratio:auto;height:260px;width:auto;align-self:start}
+.lead h2{font-size:clamp(30px,3.4vw,40px)}
+.lead .how{font-size:20px}
+.lead summary{display:none}
+@media(min-width:1000px){
+  #playing:has(.stream+.stream){grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}
+  #playing:has(.stream+.stream) .lead{grid-column:1;grid-row:1/span 30}
+  .stream:not(.lead){grid-column:2}
+  .lead+.stream{border-top:0;padding-top:0}
+  .lead:only-child{max-width:860px}
+}

@@ -64,3 +64,9 @@ section.card form{margin:0}
   #all{grid-template-columns:repeat(3,minmax(0,1fr))}
   #admin{display:contents}
 }
+
+/* the sign-in page stands above a shelf of movies */
+.shelf{background:#1d1a20}
+.shelf::before{content:"";position:fixed;z-index:-1;inset:auto 0 14px;height:min(26vh,190px);background:url(cases.svg) center bottom/auto 100% repeat-x;opacity:.8}
+.shelf::after{content:"";position:fixed;z-index:-1;inset:auto 0 0;height:14px;background:linear-gradient(#8f6748 3px,#6b4a35 3px)}
+@media(max-height:700px){.shelf::before,.shelf::after{display:none}}

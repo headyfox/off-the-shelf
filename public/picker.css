@@ -1,5 +1,5 @@
 header{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;padding:14px clamp(16px,3vw,36px)}
-header nav{display:flex;align-items:center;gap:14px;margin-left:auto}
+header nav{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px 14px;margin-left:auto;min-width:0}
 
 /* who's watching */
 #who{display:flex;flex-wrap:wrap;gap:6px;border:0;margin:0;padding:0;min-width:0}
@@ -85,6 +85,7 @@ header{padding:26px clamp(16px,3vw,40px)}
   #filters{font-size:17px;line-height:2.2}#filters select{height:38px}#filters{--under:6px}
   #who{gap:4px}.stage{gap:14px}
   #who span{padding:0 10px}.pill{padding:0 12px}
+  header nav{column-gap:8px}
 }
 /* on upright screens the words start near the top, so the picture darkens sooner */
 @media(orientation:portrait){#art::after{background:linear-gradient(rgb(10 11 14 / .15),rgb(10 11 14 / .72) 22%,rgb(10 11 14 / .8) 55%,rgb(10 11 14 / .96) 80%)}}
@@ -173,12 +174,14 @@ header{padding:26px clamp(16px,3vw,40px)}
 
 /* three at a time */
 body:not(.three) #trio,.three #result,.voting #trio{display:none}
-#trioList{--w:clamp(190px,calc((100vh - 480px) * .7),330px);list-style:none;margin:0;padding:0;display:flex;justify-content:center;gap:clamp(28px,5vw,72px)}
+#trio{--gap:clamp(28px,5vw,72px);--side:clamp(16px,3vw,40px);--w:min(clamp(190px,calc((100vh - 500px) * .7),330px),calc((100vw - var(--side) * 2 - var(--gap) * 2) / 3 - 6px));position:relative}
+#trioList{position:relative;list-style:none;margin:0;padding:0;display:flex;justify-content:center;gap:var(--gap)}
 #trioList li{width:var(--w);min-width:0}
 #trioList li>div{display:flex;flex-direction:column;gap:6px;min-width:0}
-#trio.changing,#trioList li.changing{opacity:.4}
-#trio,#trioList li{transition:opacity .2s}
-.cover{display:block;width:100%;aspect-ratio:2/3;padding:0;border:0;border-radius:10px;overflow:hidden;background:#2a2e36;color:#fff;margin-bottom:16px}
+/* waits a moment before dimming, so a quick answer doesn't flicker */
+#trioList li>*{transition:opacity .2s}
+#trio.changing li>*,#trioList li.changing>*{opacity:.45;transition-delay:.25s}
+.cover{display:block;width:100%;aspect-ratio:2/3;padding:0;border:0;border-radius:4px 4px 0 0;overflow:hidden;background:#2a2e36;color:#fff;margin-bottom:42px}
 .cover img{display:block;width:100%;height:100%;object-fit:cover}
 .cover span{display:flex;align-items:center;justify-content:center;height:100%;padding:16px;font-size:24px;font-weight:700;overflow-wrap:anywhere}
 .cover:hover{outline:3px solid #fff;outline-offset:3px}
@@ -189,6 +192,16 @@ body:not(.three) #trio,.three #result,.voting #trio{display:none}
 .small{min-height:44px;padding:0 16px;border:2px solid #fff;border-radius:6px;background:#fff;color:#111;font-weight:700;font-size:17px}
 .small:disabled{background:none;color:#fff;cursor:default}
 .three #art::after{background:none}
+
+/* the shelf they stand on, with other movies on either side when there's room */
+.three{background:#1d1a20}
+#trioList::before,#trioList li::after{content:"";position:absolute;left:calc(var(--side) * -1);right:calc(var(--side) * -1);background:linear-gradient(#8f6748 3px,#6b4a35 3px);box-shadow:0 14px 0 rgb(0 0 0 / .26)}
+#trioList::before{top:calc(var(--w) * 1.5);height:14px}
+#trio::before,#trio::after{content:"";position:absolute;top:calc(var(--w) * .27);width:calc((100% + var(--side) * 2 - var(--w) * 3 - var(--gap) * 2) / 2 - 22px);height:calc(var(--w) * 1.23);background:url(cases.svg) right bottom/auto 100% repeat-x;pointer-events:none}
+#trio::before{left:calc(var(--side) * -1)}
+#trio::after{right:calc(var(--side) * -1);background-position:left bottom}
+#trioList li{position:relative}
+#trioList li::after{display:none}
 
 /* a closer look at one */
 #back,#swap,#ends,#cover,#credits{display:none}
@@ -234,13 +247,21 @@ body:not(.three) #trio,.three #result,.voting #trio{display:none}
   .opened .actions .big{justify-content:center;padding:0 6px;text-align:center;line-height:1.15;font-size:17px}
 }
 @media(max-width:760px){
-  #trioList{flex-direction:column;gap:22px}
+  /* each movie gets a shelf of its own */
+  #trioList{flex-direction:column;gap:26px;padding-bottom:20px}
+  #trioList::before,#trio::before,#trio::after{display:none}
   #trioList li{width:auto;display:flex;gap:16px}
-  #trioList .cover{flex:none;width:104px;margin:0;border-radius:8px;align-self:flex-start}
+  #trioList li::after{display:block;bottom:-8px;height:8px;background:linear-gradient(#8f6748 2px,#6b4a35 2px);box-shadow:0 7px 0 rgb(0 0 0 / .26)}
+  #trioList li::before{content:"";position:absolute;right:calc(var(--side) * -1);bottom:0;width:34px;height:96px;background:url(cases.svg) 0 0/430px 100%;pointer-events:none}
+  #trioList li:nth-child(2)::before{background-position:-118px 0}
+  #trioList li:nth-child(3)::before{background-position:-236px 0}
+  #trioList .cover{flex:none;width:104px;margin:0;align-self:flex-end}
   #trioList .cover span{font-size:15px;padding:8px}
-  #trioList li>div{flex:1;gap:4px}
+  #trioList li>div{flex:1;gap:4px;padding-bottom:8px;position:relative}
   #trioList p{font-size:16px}
   .three .stage{justify-content:flex-start}
   #trio .actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   #trio .actions .big{justify-content:center;padding:0 8px;text-align:center;line-height:1.15}
 }
+@media(max-width:359px){#trioList li::before{display:none!important}}
+@media(max-width:940px){#trio::before,#trio::after{display:none}}

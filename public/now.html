@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Now playing</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="touch-icon.png">
+<link rel="manifest" href="app.webmanifest">
+<meta name="theme-color" content="#15171c">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="now.css">
+</head>
+<body>
+<main>
+  <header><h1 id="heading">Now playing</h1><nav><a href="settings">Settings</a><a href="./">Back to the picker</a></nav></header>
+  <p class="error" id="problem" role="alert"></p>
+  <div id="page" hidden>
+    <div id="playing"></div>
+    <section id="recent" hidden><h2>Finished in the last day</h2><ul></ul></section>
+  </div>
+</main>
+<dialog id="message" aria-labelledby="messageTitle">
+  <form method="dialog">
+    <h2 id="messageTitle"></h2>
+    <label>It shows on their screen for 10 seconds <input name="text" maxlength="200" autocomplete="off" required></label>
+    <p class="error" role="alert"></p>
+    <div class="buttons"><button class="main-btn">Send</button><button class="quiet" type="button" id="messageCancel">Cancel</button></div>
+  </form>
+</dialog>
+<script src="common.js"></script>
+<script src="now.js"></script>
+</body>
+</html>

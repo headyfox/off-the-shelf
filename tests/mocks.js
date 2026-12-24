@@ -48,7 +48,7 @@ const listen = handler => new Promise(done => {
 const watched = (user, i) => i % ({sam: 3, alex: 2}[user] || 5) === 0;
 
 function mediaServer(type, count){
-  const tokens = new Map(), state = {down: false, disabled: new Set(), admins: new Set(['sam']), serverId: type + '-server', logins: 0}, prefix = type === 'emby' ? '/emby' : '';
+  const tokens = new Map(), state = {down: false, disabled: new Set(), admins: new Set(['sam']), serverId: type + '-server', logins: 0, sessions: [], activity: [], commands: []}, prefix = type === 'emby' ? '/emby' : '';
   const id = i => type === 'emby' ? String(700 + i) : i.toString(16).padStart(32, '0');
   return {tokens, state, count, start: () => listen(({req, p, q, body, send}) => {
     if (state.down) return req.socket.destroy();
@@ -68,6 +68,16 @@ function mediaServer(type, count){
     const token = type === 'emby' ? req.headers['x-emby-token'] : /Token="([^"]+)"/.exec(auth)?.[1], who = tokens.get(token);
     if (!who) return send({}, 401);
     if (p === '/Sessions/Logout') { tokens.delete(token); return send({}); }
+    if (p.startsWith('/Sessions') || p.startsWith('/System/ActivityLog')) {
+      if (!state.admins.has(who.user)) return send({}, 403);
+      if (p === '/Sessions') return send(state.sessions);
+      if (p === '/System/ActivityLog/Entries') return send({Items: state.activity});
+      const [, , session, what] = p.split('/');
+      if (req.method !== 'POST' || !state.sessions.some(s => s.Id === session)) return send({}, 404);
+      state.commands.push({session, what: p.slice(p.indexOf(what)), body});
+      if (p.endsWith('/Playing/Stop')) state.sessions = state.sessions.filter(s => s.Id !== session);
+      return send('', 204);
+    }
     const image = /^\/Items\/(\w+)\/Images/.exec(p);
     if (image && p.includes('/Backdrop/')) return send(backdrop(type === 'emby' ? image[1] - 700 : parseInt(image[1], 16)), 200, 'image/svg+xml');
     if (image) return send(poster(type === 'emby' ? image[1] - 700 : parseInt(image[1], 16)), 200, 'image/svg+xml');
@@ -191,4 +201,23 @@ function pushService(){
   })};
 }
 
-module.exports = {pushService, mediaServer, plexServer, tmdbServer, seerrServer, youtube, video, watched, title};
+// Three people watching: one conversion, one that plays as it is, and one with only the sound converted. Also someone who's signed in and not watching.
+function viewers(){
+  const id = i => i.toString(16).padStart(32, '0'), stream = (Type, Index, more) => ({Type, Index, ...more}), min = n => n * 6e8;
+  const film = (i, video, audio, more) => ({Id: id(i), Name: title(i), Type: 'Movie', ProductionYear: movie(i).year, RunTimeTicks: min(movie(i).minutes), ImageTags: {Primary: 'x'}, BackdropImageTags: ['b'], MediaStreams: [video, audio], ...more});
+  const can = {SupportsMediaControl: true, SupportedCommands: ['DisplayMessage'], UserId: 'u', AccessToken: 'secret-of-this-device'};
+  return [
+    {Id: 's-idle', UserName: 'kim', DeviceName: 'Kim’s laptop', Client: 'Jellyfin Web', ...can},
+    {Id: 's-direct', UserName: 'alex', DeviceName: 'iPad', Client: 'Swiftfin', RemoteEndPoint: '192.168.1.44', ...can, PlayState: {PositionTicks: min(70), IsPaused: true, PlayMethod: 'DirectPlay', AudioStreamIndex: 1},
+      NowPlayingItem: film(7, stream('Video', 0, {Codec: 'h264', Width: 1920, Height: 1080, RealFrameRate: 23.976, BitRate: 12e6}), stream('Audio', 1, {Codec: 'aac', Channels: 2}))},
+    {Id: 's-sound', UserName: 'kim', DeviceName: 'Chrome', Client: 'Jellyfin Web', RemoteEndPoint: '192.168.1.45', ...can, SupportedCommands: [], PlayState: {PositionTicks: min(9), PlayMethod: 'Transcode', AudioStreamIndex: 1},
+      NowPlayingItem: film(4, stream('Video', 0, {Codec: 'h264', Width: 1280, Height: 720, RealFrameRate: 25}), stream('Audio', 1, {Codec: 'eac3', Channels: 6}), {Type: 'Episode', Name: 'The Long Way Round', SeriesName: 'Orbit Nine', SeriesId: id(4), SeriesPrimaryImageTag: 'x', ParentIndexNumber: 1, IndexNumber: 4}),
+      TranscodingInfo: {IsVideoDirect: true, IsAudioDirect: false, AudioCodec: 'aac', AudioChannels: 2, Bitrate: 6e6, TranscodeReasons: ['AudioCodecNotSupported']}},
+    {Id: 's-video', UserName: 'sam', DeviceName: 'Living room Roku', Client: 'Roku', RemoteEndPoint: '203.0.113.7', ...can, PlayState: {PositionTicks: min(47), PlayMethod: 'Transcode', AudioStreamIndex: 1},
+      NowPlayingItem: film(12, stream('Video', 0, {Codec: 'hevc', Width: 3840, Height: 1600, RealFrameRate: 23.976}), stream('Audio', 1, {Codec: 'ac3', Channels: 6})),
+      TranscodingInfo: {IsVideoDirect: false, IsAudioDirect: true, VideoCodec: 'h264', AudioCodec: 'ac3', AudioChannels: 6, Width: 1920, Height: 800, Framerate: 72, Bitrate: 8e6, HardwareAccelerationType: 'qsv', TranscodeReasons: ['ContainerNotSupported', 'VideoCodecNotSupported']}},
+  ];
+}
+const finished = () => [{Type: 'SessionStarted', Name: 'alex is online', Date: new Date(Date.now() - 6e5).toISOString()}, {Type: 'VideoPlaybackStopped', Name: 'alex has finished playing Salt Road on iPad', Date: new Date(Date.now() - 72e5).toISOString()}];
+
+module.exports = {viewers, finished, pushService, mediaServer, plexServer, tmdbServer, seerrServer, youtube, video, watched, title};

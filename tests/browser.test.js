@@ -3,7 +3,7 @@ const {test, before, after} = require('node:test');
 const assert = require('node:assert/strict');
 const {chromium} = require('playwright');
 const {world} = require('./app.js');
-const {title} = require('./mocks.js');
+const {title, viewers, finished} = require('./mocks.js');
 
 let browser;
 // the full browser, because the cut-down one Playwright normally uses can't show notifications
@@ -473,6 +473,26 @@ check('settings fits the screen it is on', {}, async w => {
   }
 });
 
+check('now playing: an administrator watches, messages and stops', {}, async w => {
+  await w.setUp(); await w.as('alex'); w.jellyfin.state.sessions = viewers(); w.jellyfin.state.activity = finished();
+  const page = await device(w); await page.waitForURL('**/signin'); await page.goto(w.url + '/now'); await page.waitForURL('**/signin?now');
+  await signIn(page, 'sam'); await page.waitForURL('**/now');
+  await page.getByRole('heading', {name: '3 people are watching'}).waitFor();
+  const lead = page.locator('.stream.lead');
+  assert.equal(await lead.locator('.how').innerText(), 'Converting the video, because this device can’t play HEVC video');
+  await lead.locator('.art img').waitFor(); assert.ok(await lead.locator('.art img').evaluate(i => i.decode().then(() => i.naturalWidth > 0)));
+  for (const width of [1920, 1280, 820, 390, 320]) { await page.setViewportSize({width, height: 800}); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, String(width)); }
+  await lead.getByRole('button', {name: 'Send a message'}).click(); await page.locator('#message [name=text]').fill('Dinner is ready'); await page.locator('#message .main-btn').click();
+  await page.locator('#message').waitFor({state: 'hidden'}); assert.equal(w.jellyfin.state.commands[0].body.Text, 'Dinner is ready');
+  await lead.getByRole('button', {name: 'Stop'}).click(); assert.equal(w.jellyfin.state.commands.length, 1, 'asks first');
+  await lead.getByRole('button', {name: 'Yes, stop it for sam'}).click(); await page.getByRole('heading', {name: '2 people are watching'}).waitFor();
+  w.jellyfin.state.sessions = []; await page.getByRole('heading', {name: 'Nobody is watching'}).waitFor();
+  await page.goto(w.url); assert.ok(await page.locator('#nowLink').waitFor().then(() => true));
+  const alex = await device(w); await signIn(alex, 'alex'); await alex.waitForURL(u => !u.pathname.endsWith('/signin')); await share(alex, false); await ready(alex);
+  assert.equal(await alex.locator('#nowLink').isVisible(), false);
+  await alex.goto(w.url + '/now'); await alex.getByText('Only a Jellyfin administrator').waitFor();
+});
+
 check('three movies: open one, swap one, send them, and go back to one', {}, async w => {
   await w.setUp(); const alex = await w.as('alex'); await w.call('/me', {share: true, name: 'Sam'}); await alex('/me', {share: true, name: 'Alex'});
   const page = await device(w); await page.waitForURL('**/signin'); await signIn(page, 'sam'); await ready(page);
@@ -545,4 +565,22 @@ check('three movies and group polls: all three to the group, and a turn after a 
   await alex('/polls/answer', {id: next.id, picks: [(await alex('/votes')).polls.find(p => p.id === next.id).options[0].id]}); await w.call('/polls/answer', {id: next.id, picks: []});
   await refresh(); await page.locator('#votes', {hasText: 'Tonight:'}).getByRole('button', {name: 'See it'}).first().click(); await page.locator('#ask', {hasText: 'Most of you said yes'}).waitFor();
   assert.equal(await page.locator('#back').isVisible(), false); await page.locator('#later').click(); await cards.nth(2).waitFor();
+});
+
+check('three movies: they stand on the shelf, and picking again slides and drops them', {}, async w => {
+  await w.setUp(); const page = await device(w, {reducedMotion: 'no-preference'}); await page.waitForURL('**/signin'); await page.evaluate(() => store.set('three', true)); await signIn(page, 'sam');
+  const ready3 = () => page.locator('#trio:not(.changing) #pickThree:enabled').waitFor(), names = () => page.locator('#trioList h2').allInnerTexts(), still = () => page.waitForFunction(() => !document.getAnimations().length);
+  await ready3(); await still();
+  for (const width of [1920, 1280, 1000, 820, 770]) {
+    await page.setViewportSize({width, height: 900});
+    const gap = await page.evaluate(() => { const list = document.getElementById('trioList'), top = list.getBoundingClientRect().top + parseFloat(getComputedStyle(list, '::before').top); return [...list.querySelectorAll('.cover')].map(c => Math.abs(c.getBoundingClientRect().bottom - top)); });
+    assert.ok(gap.every(g => g < 1.5), `${width}: ${gap}`); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, String(width));
+  }
+  const first = await names(); await page.locator('#pickThree').click(); await page.waitForFunction(() => document.getAnimations().length > 2); await ready3(); await still();
+  const second = await names(); assert.equal(second.length, 3); assert.ok(second.every(n => !first.includes(n)));
+  // opening one while the others are sliding off keeps the ones that were there
+  await page.locator('#pickThree').click(); await page.waitForFunction(() => document.getAnimations().length > 2); await page.evaluate(() => openMovie(trio[1]));
+  await page.locator('#back').click(); await page.locator('.cover').nth(2).waitFor(); await still(); assert.deepEqual(await names(), second);
+  assert.ok(await page.locator('.cover').evaluateAll(all => all.every(c => getComputedStyle(c).opacity === '1' && getComputedStyle(c).transform === 'none')));
+  await page.getByRole('button', {name: /^Swap/}).first().click(); await ready3(); await still(); const third = await names(); assert.notEqual(third[0], second[0]); assert.deepEqual(third.slice(1), second.slice(1));
 });

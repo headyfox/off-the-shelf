@@ -22,6 +22,7 @@ async function start(){
     app = await api('/status');
     if (!app.ready) return location.replace('setup');
     if (!app.signedIn) return toSignIn();
+    $('nowLink').hidden = !app.nowPlaying;
   } catch (err) { return loadFailed(err); }
   const choices = app.profiles.map(p => [p.id, p.name]);
   if (choices.length > 1) choices.push(['together', 'Together']);
@@ -176,7 +177,7 @@ async function pickOne(changed){
     if (id !== run) return;
     found = answer; $('searchButton').disabled = false;
     if (changed) { showCount(); lockPick(true); }
-    if (three) { if (answer.movies.length) { trio = answer.movies; drawTrio(); } }
+    if (three) { if (answer.movies.length && !await drawTrio(answer.movies, id)) return; }
     else if (answer.movie) {
       if (!await present(answer.movie, id)) return;
       current = answer.movie; offerToSend();

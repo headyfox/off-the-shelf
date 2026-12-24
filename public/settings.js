@@ -30,6 +30,7 @@ function show(){
   $('all').hidden = false;
   $('keys').replaceChildren(...app.keys.map(k => row(k.name, `${k.household ? 'For everyone who picks together' : 'For you'}. Made ${k.by ? `by ${k.by}, ` : ''}${when(k.created)}, ${k.used ? 'last used ' + when(k.used) : 'not used yet'}`, confirmButton('Cancel', `Yes, cancel ${k.name}`, () => change('/keys/cancel', {id: k.id})))));
   $('householdKey').hidden = !me.admin;
+  $('nowLink').hidden = !app.nowPlaying;
   if (!me.admin) return;
   $('noFailures').hidden = app.failures.length > 0;
   $('failures').replaceChildren(...app.failures.map(f => row(f.what[0].toUpperCase() + f.what.slice(1), `${f.count > 1 ? f.count + ' times, last' : 'Once,'} ${when(f.at)}, from ${f.from}`)));

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0-beta.4
+
+Everything from the alphas, 0.7.0-alpha.1 to alpha.4:
+
+- Now playing, for Jellyfin administrators: who's watching what, whether it's being converted and why, with a button to stop it or send a message
+- Three movies stand on a shelf. Picking again slides them off, and the new ones drop into place. It stays still if your device is set to reduce motion
+- The sign-in page has a shelf too
+- Updates show up right away, even behind a proxy that keeps copies of files, such as Nginx Proxy Manager with Cache Assets on
+
 ## 0.6.0-beta.3
 
 - Everything in 0.5.3: three movies at a time, and a closer look at one
