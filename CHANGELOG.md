@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0-beta.5
+
+- Choose the language movies were made in, such as **English**, in the sentence under the picker. It works for your library and for streaming, and needs a TMDB key. Searching by name still finds everything
+
 ## 0.6.0-beta.4
 
 Everything from the alphas, 0.7.0-alpha.1 to alpha.4:

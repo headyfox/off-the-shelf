@@ -1,4 +1,4 @@
-const FILTERS = ['genre', 'length', 'decade', 'unwatched'];
+const FILTERS = ['genre', 'length', 'decade', 'language', 'unwatched'];
 
 let app = null;                               // {profiles: [{id, name, label}], hasTmdbKey, services}
 const lockPick = off => { $('pick').disabled = $('pickThree').disabled = off; };
@@ -68,10 +68,11 @@ async function loadPerson(){
   setupFilters(choices);
 }
 
-function setupFilters({genres, decades}){
+function setupFilters({genres, decades, languages}){
   const on = streamingOn();
   fill('genre', 'any genre', genres.map(g => [g, g.toLowerCase()]));
   fill('decade', 'any decade', decades.map(d => [d, `the ${d}s`]));
+  fill('language', 'any language', languages.map(l => [l.code, l.name])); $('languagePart').hidden = !languages.length;
   $('sourcePart').hidden = $('credit').hidden = !on; $('filters').hidden = false;
   const saved = store.get('filters.' + who) || (who === 'together' ? {unwatched: true} : store.get('filters') || {});
   for (const f of FILTERS) {

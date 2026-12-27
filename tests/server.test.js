@@ -621,6 +621,28 @@ check('streaming: picks, and the library alone when TMDB can’t be used', {}, a
   const d = await pick(w.call, id);
   assert.match(d.trouble, /didn’t accept the key/); assert.equal(d.movie.services, null); assert.ok(!JSON.stringify(d).includes('expired'));
 });
+check('language: works from the first pick, is remembered, and leaves search alone', {env: {LANGUAGE_GAP_MS: '3000'}}, async w => {
+  await w.setUp(); const id = (await w.call('/status')).me.id, foreign = m => +m.tmdb % 5 < 2 && m.tmdb !== '1007';
+  assert.deepEqual((await w.call('/options')).languages, [], 'nothing to ask without a TMDB key');
+  assert.equal((await pick(w.call, id, {language: 'en'})).library, 620);
+  await w.call('/settings/tmdb', {key: 'tmdb-key'});
+  const {languages} = await w.call('/options');
+  assert.ok(languages.some(l => l.code === 'en' && l.name === 'English') && languages.some(l => l.name === 'Cantonese') && languages.some(l => l.name === 'Mandarin'));
+  for (let i = 0; i < 25; i++) assert.ok(!foreign((await pick(w.call, id, {language: 'en'})).movie), 'checked before it’s shown, while the rest are still being looked up');
+  const three = await w.call('/pick', {who: id, count: 3, filters: {language: 'ko'}});
+  assert.equal(three.movies.length, 3); assert.ok(three.movies.every(m => m.tmdb % 5 === 1 || m.tmdb === '1007'));
+  await w.call('/settings/services', {region: 'US', services: [{id: 8, name: 'Netflix'}]});
+  const online = await pick(w.call, id, {language: 'fr', where: ['8']}); assert.equal(online.streaming, 180); assert.equal(online.movie.tmdb % 5, 0);
+  assert.ok((await w.call('/search?q=jury')).movies.some(foreign), 'search still finds everything');
+});
+check('language: the whole library is looked up once, and kept', {env: {LANGUAGE_GAP_MS: '1'}}, async w => {
+  await w.setUp(); const id = (await w.call('/status')).me.id, file = path.join(w.data, 'languages.json');
+  await w.call('/settings/tmdb', {key: 'tmdb-key'}); await w.call('/options');
+  await soon(() => fs.existsSync(file) ? Object.keys(JSON.parse(w.file('languages.json'))).length : 0, 620);
+  assert.equal((await pick(w.call, id, {language: 'en'})).library, 372); assert.equal((await pick(w.call, id, {language: 'fr'})).library, 125, 'one TMDB doesn’t have stays in every language');
+  await w.down(); await w.up();
+  assert.equal((await pick(w.call, id, {language: 'ko'})).library, 125, 'still known after a restart');
+});
 check('trailers: the library first, then TMDB, and only ones that play', {}, async w => {
   await w.setUp();
   const ask = async (ids, tmdb) => (await w.call(`/trailer?ids=${ids}&tmdb=${tmdb}`)).id;

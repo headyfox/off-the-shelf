@@ -187,6 +187,20 @@ check('quick filter changes end on the last one, and a lost connection says so a
   assert.equal(await page.locator('#count.error').count(), 0);
 });
 
+check('choosing a language, and remembering it', {}, async w => {
+  await w.setUp();
+  const page = await device(w); await signIn(page, 'sam'); await ready(page);
+  assert.equal(await page.locator('#language').isVisible(), false, 'nothing to choose from without a TMDB key');
+  await w.call('/settings/tmdb', {key: 'tmdb-key'});
+  await page.reload(); await ready(page);
+  const asked = page.waitForRequest(r => r.url().endsWith('/api/pick'));
+  await page.locator('#language').selectOption({label: 'English'});
+  assert.equal((await asked).postDataJSON().filters.language, 'en'); await ready(page);
+  await page.reload(); await ready(page);
+  assert.equal(await page.locator('#language').inputValue(), 'en');
+  for (const width of [320, 390, 820, 1280]) { await page.setViewportSize({width, height: 800}); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `fits at ${width}`); }
+});
+
 check('choosing where to look, and remembering it', {}, async w => {
   await w.setUp(); await w.call('/settings/tmdb', {key: 'tmdb-key'}); await w.call('/settings/services', {region: 'US', services: [{id: 8, name: 'Netflix'}, {id: 15, name: 'Hulu'}, {id: 337, name: 'Disney Plus'}]});
   const page = await device(w); await signIn(page, 'sam'); await ready(page);

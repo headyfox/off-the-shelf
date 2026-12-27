@@ -32,9 +32,10 @@ function combine(lists){
 function cleanFilters(f){
   const number = x => { x = +x; return Number.isInteger(x) && x > 0 && x < 10000 ? x : 0; };
   f = f && typeof f === 'object' ? f : {};
-  return {where: Array.isArray(f.where) ? f.where.slice(0, 101).map(String) : null, genre: typeof f.genre === 'string' ? f.genre.slice(0, 100) : '', length: number(f.length), decade: number(f.decade), unwatched: f.unwatched === true};
+  return {where: Array.isArray(f.where) ? f.where.slice(0, 101).map(String) : null, genre: typeof f.genre === 'string' ? f.genre.slice(0, 100) : '', length: number(f.length), decade: number(f.decade), language: /^[a-z]{2}$/.test(f.language) ? f.language : '', unwatched: f.unwatched === true};
 }
-const matches = f => m => (!f.genre || m.genres.includes(f.genre)) && (!f.length || (m.minutes > 0 && m.minutes <= f.length)) && (!f.decade || decadeOf(m) === f.decade) && (!f.unwatched || !m.watched);
+// A movie whose language isn't known still matches.
+const matches = f => m => (!f.language || !m.language || m.language === f.language) && (!f.genre || m.genres.includes(f.genre)) && (!f.length || (m.minutes > 0 && m.minutes <= f.length)) && (!f.decade || decadeOf(m) === f.decade) && (!f.unwatched || !m.watched);
 
 // Where to look: the library, and which of the streaming services that were set up. With nothing chosen, or nothing that's still there, it's everywhere.
 function places({where}, streaming){
@@ -97,6 +98,7 @@ module.exports = tmdb => {
     if (f.genre) { q.with_genres = GENRE_IDS.get(f.genre); if (!q.with_genres) return null; }
     if (f.length) { q['with_runtime.gte'] = 1; q['with_runtime.lte'] = f.length; }
     if (f.decade) { q['primary_release_date.gte'] = `${f.decade}-01-01`; q['primary_release_date.lte'] = `${f.decade + 9}-12-31`; }
+    if (f.language) q.with_original_language = f.language;
     return q;
   }
 

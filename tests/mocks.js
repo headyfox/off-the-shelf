@@ -12,6 +12,8 @@ const PLOT = 'A lighthouse keeper finds a letter addressed to someone who has no
 const FIRST = ['Amber', 'Borrowed', 'Crooked', 'Distant', 'Electric', 'Folded', 'Gentle', 'Hollow', 'Iron', 'Jade', 'Last', 'Lucky', 'Northern', 'Paper', 'Restless', 'Secret', 'Silver', 'Tangled', 'Unsent', 'Wandering'];
 const SECOND = ['Archive', 'Bridge', 'Cathedral', 'Detour', 'Engine', 'Forecast', 'Garden', 'Horizon', 'Island', 'Jury', 'Kingdom', 'Letter', 'Meridian', 'Orchard', 'Parade', 'Quarry', 'River', 'Satellite', 'Tunnel', 'Voyage', 'Winter'];
 const title = i => TITLES[i] || `The ${FIRST[i % 20]} ${SECOND[i % 21]}` + (i >= 420 ? ` ${Math.floor(i / 420) + 1}` : '');
+// by TMDB id: in every five, one French and one Korean. 1007 isn't on TMDB
+const language = id => ['fr', 'ko'][id % 5] || 'en';
 const movie = i => ({title: title(i), year: 1958 + (i * 37) % 67, minutes: 78 + (i * 23) % 82, genre: GENRES[i % GENRES.length]});
 
 function poster(i){
@@ -129,8 +131,9 @@ const tmdbServer = () => ({start: () => listen(({p, q, send}) => {
   if (p === '/watch/providers/regions') return send({results: [{iso_3166_1: 'US', english_name: 'United States'}, {iso_3166_1: 'GB', english_name: 'United Kingdom'}]});
   if (p === '/watch/providers/movie') return send({results: [[8, 'Netflix'], [9, 'Amazon Prime Video'], [15, 'Hulu'], [337, 'Disney Plus'], [386, 'Peacock Premium'], [531, 'Paramount Plus']].map(([provider_id, provider_name], i) => ({provider_id, provider_name, display_priorities: {US: i, GB: i}}))});
   if (p === '/discover/movie') {
-    const hulu = q.with_watch_providers === '15', total = hulu ? 60 : 900, start = (q.page - 1) * 20;
-    return send({total_results: total, results: Array.from({length: Math.min(20, total - start)}, (_, k) => { const i = 5001 + (start + k) * (hulu ? 6 : 1), m = movie(i); return {id: i, title: m.title, release_date: `${m.year}-03-04`, overview: PLOT, vote_average: 6.8, poster_path: null}; })});
+    const hulu = q.with_watch_providers === '15', start = (q.page - 1) * 20;
+    const all = Array.from({length: hulu ? 60 : 900}, (_, k) => 5001 + k * (hulu ? 6 : 1)).filter(i => !q.with_original_language || language(i) === q.with_original_language);
+    return send({total_results: all.length, results: all.slice(start, start + 20).map(i => { const m = movie(i); return {id: i, original_language: language(i), title: m.title, release_date: `${m.year}-03-04`, overview: PLOT, vote_average: 6.8, poster_path: null}; })});
   }
   if (p === '/search/movie') {                 // the library's movies have ids from 1000, and the rest are only online
     const words = q.query.toLowerCase().split(' '), ids = [...Array.from({length: 620}, (_, i) => [i, 1000 + i]), ...Array.from({length: 900}, (_, i) => [5001 + i, 5001 + i])];
@@ -139,7 +142,8 @@ const tmdbServer = () => ({start: () => listen(({p, q, send}) => {
   }
   const i = +p.split('/')[2], m = movie(i);
   if (p.endsWith('/videos')) return send({results: i % 3 ? [{site: 'YouTube', type: 'Clip', key: 'a-clip-only'}] : [{site: 'Vimeo', type: 'Trailer', key: '123'}, {site: 'YouTube', type: 'Trailer', official: false, key: 'fan-trailer'}, {site: 'YouTube', type: 'Trailer', official: true, key: video('tmd', i)}]});
-  send({id: i, ...(q.append_to_response?.includes('credits') && {credits}), title: m.title, release_date: `${m.year}-03-04`, overview: PLOT, poster_path: null, runtime: m.minutes, genres: [{name: m.genre}], release_dates: {results: []}, 'watch/providers': {results: {US: {link: `https://www.themoviedb.org/movie/${i}/watch?locale=US`, [i % 2 ? 'flatrate' : 'rent']: [{provider_id: 8, provider_name: 'Netflix'}, ...(i % 6 === 3 ? [{provider_id: 15, provider_name: 'Hulu'}] : [])]}}}});
+  if (i === 1007) return send({}, 404);
+  send({id: i, original_language: language(i), ...(q.append_to_response?.includes('credits') && {credits}), title: m.title, release_date: `${m.year}-03-04`, overview: PLOT, poster_path: null, runtime: m.minutes, genres: [{name: m.genre}], release_dates: {results: []}, 'watch/providers': {results: {US: {link: `https://www.themoviedb.org/movie/${i}/watch?locale=US`, [i % 2 ? 'flatrate' : 'rent']: [{provider_id: 8, provider_name: 'Netflix'}, ...(i % 6 === 3 ? [{provider_id: 15, provider_name: 'Hulu'}] : [])]}}}});
 })});
 
 // Stands in for Seerr, with the API key "seerr-key". sam is known by Jellyfin id, alex only by name, and kim isn't there.

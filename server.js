@@ -8,6 +8,7 @@ const crypto = require('node:crypto');
 const {Readable} = require('node:stream');
 const {pipeline} = require('node:stream/promises');
 const picker = require('./picker.js');
+const originalLanguages = require('./languages.js');
 const voting = require('./votes.js');
 const polling = require('./polls.js');
 const push = require('./push.js');
@@ -562,7 +563,7 @@ function peopleFor(me, who){
   return visible(me).filter(p => who === 'together' || p.id === who);
 }
 async function moviesFor(me, people, fresh){
-  return picker.combine(await Promise.all(people.map(async p => ({person: p, movies: await moviesOf(p, me, fresh)}))));
+  return languages.mark(picker.combine(await Promise.all(people.map(async p => ({person: p, movies: await moviesOf(p, me, fresh)})))));
 }
 
 /* ---------- picking ---------- */
@@ -570,8 +571,12 @@ const {catalog, choose, onStreaming, details: tmdbDetails, search: searchStreami
 const seerr = connectSeerr({get: () => settings.seerr || null, Fail});
 const streaming = () => settings.tmdbKey && settings.services.length ? {region: settings.region, services: settings.services} : null;
 
+const languages = originalLanguages({ask: id => tmdb('/movie/' + id), on: () => !!settings.tmdbKey, gap: +process.env.LANGUAGE_GAP_MS || 100,
+  saved: readFile('languages.json', {}), save: all => { try { writeFile('languages.json', all); } catch {} }});      // without the file, they're only looked up again
+
 async function filterOptions(url, me){
-  return picker.options(await moviesFor(me, peopleFor(me, url.searchParams.get('who') ?? me.id), true), !!streaming());
+  const movies = await moviesFor(me, peopleFor(me, url.searchParams.get('who') ?? me.id), true);
+  return {...picker.options(movies, !!streaming()), languages: languages.choices(movies)};
 }
 
 // Counts the movies that match and chooses one: {library, streaming, empty, trouble, movie, problem}
@@ -585,11 +590,12 @@ async function search({me, people, filters: f, seen, rejected = [], count = 1, g
   if (gone() || !answer.library && !answer.streaming) return answer;
   const chosen = [];
   while (chosen.length < count && !gone()) {      // one after another, so none can come up twice
-    const left = chosen.length ? pool.filter(m => !ids.has(m.id) && !not.has(m.tmdb)) : pool;
+    const left = pool.filter(m => !ids.has(m.id) && !not.has(m.tmdb));
     if (!left.length && !c?.total) break;
     const m = await known(choose({movies, pool: left, both, not, catalog: c, filters: f, seen, gone}).then(movie => ({movie})));
     if (m.failed && !chosen.length) answer.problem = m.failed;
     if (!m.movie) break;
+    if (!m.movie.services && await languages.rulesOut(m.movie, f.language)) { seen.delete(m.movie.id); ids.add(m.movie.id); answer.library--; continue; }      // not looked up until now
     chosen.push(m.movie); ids.add(m.movie.id); if (m.movie.tmdb) not.add(m.movie.tmdb);
   }
   saveShown();
@@ -770,7 +776,7 @@ async function tmdb(route, params = new URLSearchParams(), key = settings.tmdbKe
   try { r = await fetch(`${TMDB}${route}?${q}`, {headers, signal: AbortSignal.timeout(15000)}); }
   catch { throw new Fail(502, 'Can’t reach TMDB. Check that the container has internet access.'); }
   if (r.status === 401) throw new Fail(400, 'TMDB didn’t accept the key. Copy it again from your TMDB settings.');
-  if (!r.ok) throw new Fail(502, `TMDB answered with error ${r.status}. Try again in a minute.`);
+  if (!r.ok) throw new Fail(502, `TMDB answered with error ${r.status}. Try again in a minute.`, {from: r.status});
   return r.json();
 }
 

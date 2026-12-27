@@ -19,7 +19,7 @@ test('filters', () => {
   const ids = f => list.filter(picker.matches(picker.cleanFilters(f))).map(m => m.id).join('');
   assert.equal(ids({}), '12345'); assert.equal(ids({genre: 'Horror'}), '3'); assert.equal(ids({decade: '1980'}), '3'); assert.equal(ids({unwatched: true}), '1235');
   assert.equal(ids({length: '90'}), '', 'unknown lengths don’t count as short'); assert.equal(ids({length: 120}), '1345');
-  for (const f of [null, 'x', [], {where: 'x', genre: {}, length: '-1', decade: 'x', unwatched: 'yes'}]) assert.deepEqual(picker.cleanFilters(f), {where: null, genre: '', length: 0, decade: 0, unwatched: false});
+  for (const f of [null, 'x', [], {where: 'x', genre: {}, length: '-1', decade: 'x', unwatched: 'yes'}]) assert.deepEqual(picker.cleanFilters(f), {where: null, genre: '', length: 0, decade: 0, language: '', unwatched: false});
   assert.deepEqual(picker.options(list, false), {genres: ['Comedy', 'Drama', 'Horror'], decades: [1990, 1980]});
   assert.ok(picker.options(list, true).genres.includes('Western'));
 });
@@ -73,6 +73,14 @@ test('streaming: about half the picks when the library matches too, and what TMD
   for (let i = 0; i < 400; i++) if ((await p.choose({movies: pool, pool, both: true, catalog: await p.catalog(filters, stream), filters, seen})).services) streamed++;
   assert.ok(streamed > 130 && streamed < 270, String(streamed));
   assert.ok(asked.filter(x => x === '/discover/movie').length <= 45);
+});
+test('language: a movie in another one is out, and one nobody can place stays in', async () => {
+  const list = [lib(1, {language: 'en'}), lib(2, {language: 'fr'}), lib(3, {language: ''})], ids = f => list.filter(picker.matches(picker.cleanFilters(f))).map(m => m.id).join('');
+  assert.equal(ids({}), '123'); assert.equal(ids({language: 'en'}), '13'); assert.equal(ids({language: 'fr'}), '23');
+  for (const language of ['English', 'e', 5, ['en', 'fr'], 'en|fr']) assert.equal(picker.cleanFilters({language}).language, '');
+  const queries = [], p = picker(async (route, q) => { queries.push(q.get('with_original_language')); return {total_results: 0, results: []}; });
+  for (const f of [{}, {language: 'en'}]) await p.catalog(picker.cleanFilters(f), stream);
+  assert.deepEqual(queries, [null, 'en']);
 });
 test('streaming: nothing is marked as shown once nobody is waiting', async () => {
   const p = picker(fakeTmdb(30)), filters = picker.cleanFilters({}), catalog = await p.catalog(filters, stream), seen = new Set();
