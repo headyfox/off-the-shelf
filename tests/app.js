@@ -32,7 +32,7 @@ async function world({count = 620, env = {}, port = 0, settings} = {}){
   // the first person sets the app up, and w.session becomes theirs. w.as signs someone in and returns their own caller.
   w.setUp = async (user = 'sam', type = 'jellyfin') => { const r = await w.call('/setup/account', {type, server: w.at[type], user, password: 'correct'}); w.session = r.session || w.session; return r; };
   w.as = async (user, password = 'correct') => { const r = await w.call('/login', {user, password}, {'X-Session': ''}); const call = (route, body, h) => w.call(route, body, {'X-Session': r.session, ...h}); return Object.assign(call, r); };
-  await w.up();
+  try { await w.up(); } catch (err) { [n, j, e, p, t, y, s].forEach(x => x.close()); throw err; }      // or the tests would wait for ever
   return w;
 }
 module.exports = {world, LIMITS};

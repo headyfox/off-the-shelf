@@ -107,5 +107,14 @@ module.exports = ({get, Fail}) => {
     return status === 200 && data ? data : {};
   }
 
-  return {check, state, request, movie, search, details};
+  // {imdb, rt}: IMDb out of 10 and Rotten Tomatoes' critics out of 100, or null for one that isn't known
+  async function ratings(tmdb){
+    const {status, data} = await ask(`/movie/${tmdb}/ratingscombined`);
+    if (status === 404) return {imdb: null, rt: null};
+    if (status !== 200 || !data) throw new Fail(502, 'Seerr couldn’t look up the ratings.');
+    const imdb = data.imdb?.criticsScore, rt = data.rt?.criticsScore;
+    return {imdb: imdb > 0 && imdb <= 10 ? Math.round(imdb * 10) / 10 : null, rt: Number.isFinite(rt) && rt >= 0 && rt <= 100 ? Math.round(rt) : null};
+  }
+
+  return {check, state, request, movie, search, details, ratings};
 };

@@ -891,6 +891,21 @@ async function seerrState(url, me){
   if (!settings.seerr) return {state: null};
   return seerr.state(tmdbId);
 }
+// IMDb and Rotten Tomatoes, through Seerr. Kept for a week, or a day when there were none, as for a new movie.
+const ratings = new Map(Object.entries(readFile('ratings.json', {}))), rating = new Map();      // rating: being looked up right now
+async function ratingsOf(url){
+  const id = /^\d{1,9}$/.exec(url.searchParams.get('tmdb') || '')?.[0], known = ratings.get(id), said = r => ({imdb: r.imdb, rt: r.rt});
+  if (!id) throw new Fail(400, 'Which movie?');
+  if (!settings.seerr) return {imdb: null, rt: null};
+  if (known && Date.now() - known.at < (known.imdb === null && known.rt === null ? DAY : 7 * DAY)) return said(known);
+  if (!rating.has(id)) rating.set(id, seerr.ratings(id).then(found => {
+    ratings.delete(id); ratings.set(id, {...found, at: Date.now()});
+    while (ratings.size > 5000) ratings.delete(ratings.keys().next().value);
+    try { writeFile('ratings.json', Object.fromEntries(ratings)); } catch {}      // without the file, they're only looked up again
+    return found;
+  }).finally(() => rating.delete(id)));
+  return rating.get(id).catch(err => { if (known) return said(known); throw err; });
+}
 async function requestMovie({tmdb: tmdbId}, req, me){
   if (!/^\d{1,9}$/.test(String(tmdbId))) throw new Fail(400, 'Which movie?');
   return seerr.request(String(tmdbId), me);
@@ -1022,6 +1037,7 @@ async function handle(req, res){
   if (p === '/api/credits') return json(await credits(url, me));
   if (p === '/api/trailer') return json(await trailer(url));
   if (p === '/api/seerr') return json(await seerrState(url, me));
+  if (p === '/api/ratings') return json(await ratingsOf(url));
   if (p.startsWith('/api/tmdb/') && TMDB_OPEN.test(p.slice(9))) return json(await tmdb(p.slice(9), url.searchParams));
   throw new Fail(404, 'Not found');
 }

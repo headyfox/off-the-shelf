@@ -136,6 +136,8 @@ If you run [Seerr](https://github.com/seerr-team/seerr), an administrator can co
 - Picking together, it appears once you've both said yes to the movie.
 - Never for a movie in your library, or on a streaming service you've ticked.
 
+With Seerr connected, movies also show their IMDb and Rotten Tomatoes ratings, where they have them. Rotten Tomatoes counts its critics. They're looked up through Seerr and kept for a week. This part is in the beta.
+
 Each request goes in under the person's own Seerr account, so Seerr's approval and limits still apply. Seerr knows people by the same Jellyfin, Emby or Plex account, or else by the same name. Someone without a Seerr account is told so.
 
 ## Home Assistant
@@ -162,6 +164,7 @@ Send the key as `Authorization: Bearer YOUR-KEY`. These may still change before 
 | `GET /api/credits?movie=MOVIE-ID` | Who directed a movie, and up to six of its cast |
 | `GET /api/options` | The genres, decades and languages to choose from |
 | `GET /api/search?q=dune` | Finds movies by name. `services` is empty for ones that aren't on yours |
+| `GET /api/ratings?tmdb=438631` | A movie's ratings, with Seerr: `{"imdb": 7.8, "rt": 91}`. Either is `null` if there isn't one |
 | `GET /api/seerr?tmdb=438631` | Whether Seerr has a movie: `{"state": "available"}`, `"requested"` (with `waiting` while it needs approval), `"none"`, or `null` without Seerr |
 | `POST /api/seerr/request` | Requests a movie in Seerr as the key's person: `{"tmdb": 438631}` |
 | `GET /api/votes` | Votes in progress |

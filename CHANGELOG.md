@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0-beta.6
+
+- Ratings from IMDb and Rotten Tomatoes on each movie, where they have them. They come through Seerr, so it has to be connected
+
 ## 0.6.0-beta.5
 
 - Choose the language movies were made in, such as **English**, in the sentence under the picker. It works for your library and for streaming, and needs a TMDB key. Searching by name still finds everything

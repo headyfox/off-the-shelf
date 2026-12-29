@@ -196,8 +196,20 @@ $('pick').onclick = () => pickOne();
 async function present(m, id){
   const art = await Promise.race([loadArt(m), new Promise(r => setTimeout(r, 4000, null))]);
   if (id !== run) return false;
-  show(m, art); findTrailer(m, id); offerRequest(m, id);
+  show(m, art); findTrailer(m, id); offerRequest(m, id); showRatings(m, $('ratings'));
   return true;
+}
+
+/* ---------- ratings ---------- */
+// IMDb and Rotten Tomatoes, through Seerr. The line keeps its place while they're looked up, and goes if there are none.
+async function showRatings(m, line){
+  line.movie = m; line.replaceChildren(); line.hidden = !app.hasSeerr || !m.tmdb;
+  if (line.hidden) return;
+  const found = m.ratings ||= await api('/ratings?tmdb=' + m.tmdb).catch(() => null);
+  if (line.movie !== m) return;
+  const say = (site, score) => { const s = document.createElement('span'), b = document.createElement('strong'); b.textContent = score; s.append(site + ' ', b); return s; };
+  line.append(...[found?.imdb != null && say('IMDb', found.imdb.toFixed(1)), found?.rt != null && say('Rotten Tomatoes', found.rt + '%')].filter(Boolean));
+  line.hidden = !line.children.length;
 }
 
 /* ---------- trailer ---------- */
