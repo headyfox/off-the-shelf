@@ -54,14 +54,14 @@ function dropIn(cards){
 }
 const smaller = m => ({poster: /^https:/.test(m.poster) ? m.poster.replace('/w780/', '/w500/') : m.poster});
 function trioCard(m){
-  const li = document.createElement('li'), cover = button('', () => openMovie(m), 'cover'), box = document.createElement('div'), name = document.createElement('h2'), facts = document.createElement('p'), scores = document.createElement('p'), row = document.createElement('div');
+  const li = document.createElement('li'), cover = button('', () => openMovie(m), 'cover'), box = document.createElement('div'), name = document.createElement('h2'), facts = document.createElement('p'), row = document.createElement('div');
   const send = button('', async () => { send.disabled = true; await sendOne(m); drawSends(); }, 'small'), trailer = button('Trailer', () => playTrailer(trailer.value, m.title), 'quiet'), swap = button('Swap', () => swapMovie(m), 'quiet'), missing = m.services?.length === 0;
   li.movie = m; send.dataset.send = '';
   cover.setAttribute('aria-label', `More about ${m.title}`); trailer.setAttribute('aria-label', `Trailer for ${m.title}`); swap.setAttribute('aria-label', `Swap ${m.title} for another movie`);
   name.textContent = m.title; row.className = 'row'; trailer.hidden = true;
   const where = m.services ? `on ${and(m.services)}` : m.from ? `on ${m.from}’s ${libraryLabel()}` : streamingOn() ? `on ${libraryLabel()}` : '';
   facts.textContent = [m.year, m.minutes && lasts(m.minutes), m.rating, !missing && where, m.watched && (who === 'together' ? `watched by ${and(m.seenBy)}` : 'watched before')].filter(Boolean).join(', ');
-  row.append(send, trailer, swap); scores.className = 'ratings'; box.append(name, facts, scores, row); showRatings(m, scores); li.append(cover, box);
+  row.append(send, trailer, swap); box.append(name, facts, row); li.append(cover, box);
   if (!m.poster) cover.append(plainCover(m));
   li.ready = m.poster ? loadPicture(smaller(m), 'poster').then(img => cover.append(img || plainCover(m))) : Promise.resolve();
   hasTrailer(m).then(id => { if (id) { trailer.value = id; trailer.hidden = false; } });
@@ -124,7 +124,7 @@ async function openMovie(m, remember = true){
     $('ends').replaceChildren(`${lasts(m.minutes)}, ends at ${new Date(Date.now() + m.minutes * 60000).toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'})}`, now);
   }
   offerToSend(); scrollTo(0, 0); $('title').focus({preventScroll: true});
-  findTrailer(m, id); offerRequest(m, id); showRatings(m, $('ratings')); showCredits(m, id);
+  findTrailer(m, id); offerRequest(m, id); showCredits(m, id);
   $('cover').replaceChildren();
   if (m.poster) loadPicture(m, 'poster').then(img => { if (img && id === run) $('cover').replaceChildren(img); });
   const art = await loadArt(m);

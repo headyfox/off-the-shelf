@@ -392,19 +392,6 @@ check('sending several movies to choose from', {}, async w => {
   await alex.reload(); await alex.locator('#none', {hasText: 'Neither of these'}).click(); await ready(alex); await now(sam); await sam.locator('#cleared[open]', {hasText: 'alex passed on both'}).waitFor();
 });
 
-check('ratings from IMDb and Rotten Tomatoes', {}, async w => {
-  await w.setUp(); await w.call('/settings/seerr', {url: w.at.seerr, key: 'seerr-key'});
-  const page = await device(w); await signIn(page, 'sam'); await ready(page);
-  const find = async n => { await page.locator('#searchButton').click(); await page.locator('#searchText').fill(title(n)); await page.locator('.result', {hasText: title(n)}).first().click(); await page.locator('#title', {hasText: title(n)}).waitFor(); };
-  await find(2); await page.locator('#ratings', {hasText: 'Rotten Tomatoes'}).waitFor();
-  assert.match(await text(page, '#ratings'), /^IMDb \d\.\d\s*Rotten Tomatoes \d+%$/);
-  await page.locator('#about').click(); await page.locator('body.opened #ratings', {hasText: 'IMDb'}).waitFor(); await page.locator('#back').click(); await ready(page);
-  await find(4); await page.waitForFunction(() => document.querySelector('#ratings').hidden);
-
-  await page.locator('#howMany').selectOption('3'); await page.locator('#trioList li').nth(2).waitFor(); await ready(page).catch(() => {});
-  await page.waitForFunction(() => [...document.querySelectorAll('#trioList .ratings')].every(p => p.hidden || p.children.length));
-  for (const width of [320, 390, 820, 1280]) { await page.setViewportSize({width, height: 800}); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `fits at ${width}`); }
-});
 check('requesting with Seerr', {}, async w => {
   await w.setUp(); const alexApi = await w.as('alex'); await w.call('/me', {share: true}); await alexApi('/me', {share: true});
   const sam = await device(w), alex = await device(w, {viewport: {width: 390, height: 780}, hasTouch: true});

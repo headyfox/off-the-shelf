@@ -460,24 +460,6 @@ check('seerr: finding and requesting', {}, async w => {
   assert.equal((await w.call('/seerr/request', {tmdb: 5012}, {'X-Session': '', Authorization: 'Bearer ' + key})).state, 'requested');
   assert.equal(w.seerr.requests.at(-1).by, 9);
 });
-check('ratings: through Seerr, and kept', {}, async w => {
-  await w.setUp();
-  const score = async id => { const {status, imdb, rt} = await w.call('/ratings?tmdb=' + id); return status === 200 ? [imdb, rt] : status; };
-  assert.deepEqual(await score(1002), [null, null], 'nothing without Seerr');
-  await w.call('/settings/seerr', {url: w.at.seerr, key: 'seerr-key'});
-  assert.deepEqual(await score(1002), [6.2, 93]); assert.deepEqual(await score(1005), [6.5, null], 'only one of them'); assert.deepEqual(await score(1004), [null, null]);
-  assert.equal(await score(5006), 502); assert.equal(await score('abc'), 400); assert.equal(await score(''), 400);
-  assert.equal((await w.call('/ratings?tmdb=1002', null, {'X-Session': ''})).status, 401);
-  assert.deepEqual(w.seerr.ratings, [1002, 1005, 1004, 5006]);
-  await Promise.all([score(1006), score(1006)]); await w.down(); await w.up();
-  assert.deepEqual([await score(1002), await score(1004), w.seerr.ratings.length], [[6.2, 93], [null, null], 5], 'not asked for again, even after a restart');
-
-  // after a week they're looked up again, and an old one is better than none
-  await w.down();
-  const file = path.join(w.data, 'ratings.json'), all = JSON.parse(w.file('ratings.json')), old = Date.now() - 8 * 864e5;
-  all[1002] = {imdb: 1, rt: 1, at: old}; all[5006] = {imdb: 7.7, rt: 70, at: old}; fs.writeFileSync(file, JSON.stringify(all)); await w.up();
-  assert.deepEqual([await score(1002), await score(5006)], [[6.2, 93], [7.7, 70]]);
-});
 check('seerr: without it, a movie nobody has can’t be sent', {}, async w => {
   await w.setUp(); const alex = await w.as('alex'); await w.call('/me', {share: true}); await alex('/me', {share: true});
   await w.call('/settings/tmdb', {key: 'tmdb-key'}); await w.call('/settings/services', {region: 'US', services: [{id: 8, name: 'Netflix'}]});

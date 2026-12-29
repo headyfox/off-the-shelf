@@ -150,8 +150,8 @@ const tmdbServer = () => ({start: () => listen(({p, q, send}) => {
 // 5003 is already available, 5004 has been asked for, and 5005 is blocked. sam's requests wait for approval, alex's don't.
 function seerrServer(){
   const users = [{id: 1, displayName: 'Admin', username: 'admin'}, {id: 7, jellyfinUserId: 'u-sam', jellyfinUsername: 'sam'}, {id: 9, jellyfinUserId: 'someone-else', jellyfinUsername: 'Alex'}];
-  const requests = [], ratings = [], media = new Map([[5003, {status: 5, requests: []}], [5004, {status: 2, requests: [{status: 1}]}]]);
-  return {requests, ratings, start: () => listen(({req, p, q, body, send}) => {
+  const requests = [], media = new Map([[5003, {status: 5, requests: []}], [5004, {status: 2, requests: [{status: 1}]}]]);
+  return {requests, start: () => listen(({req, p, q, body, send}) => {
     if (p === '/api/v1/status') return send({version: '3.0.0', commitTag: 'local'});
     if (req.headers['x-api-key'] !== 'seerr-key') return send({message: 'Unauthorized'}, 401);
     const as = +req.headers['x-api-user'] || 1;
@@ -160,15 +160,6 @@ function seerrServer(){
     if (p === '/api/v1/search') {
       const words = q.query.toLowerCase().split(' '), hits = Array.from({length: 900}, (_, i) => 5001 + i).filter(i => words.every(w => title(i).toLowerCase().includes(w)));
       return send({results: hits.slice(0, 20).map(i => ({id: i, mediaType: 'movie', title: title(i), releaseDate: `${movie(i).year}-03-04`, overview: PLOT, posterPath: null}))});
-    }
-    // in every four, one has no ratings and one has only IMDb's. 5006 can't be looked up
-    const rated = +/^\/api\/v1\/movie\/(\d+)\/ratingscombined$/.exec(p)?.[1];
-    if (rated) {
-      ratings.push(rated);
-      if (rated === 5006) return send({message: 'Unable to retrieve movie ratings.'}, 500);
-      if (rated % 4 === 0) return send({message: 'No ratings found.'}, 404);
-      const about = {title: title(rated), url: 'https://example.com'}, imdb = {...about, criticsScore: 5 + rated % 45 / 10, criticsScoreCount: 1200};
-      return send(rated % 4 === 1 ? {imdb} : {rt: {...about, year: movie(rated).year, criticsRating: 'Fresh', criticsScore: rated % 101}, imdb});
     }
     const one = /^\/api\/v1\/movie\/(\d+)$/.exec(p);
     if (one) {
